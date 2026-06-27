@@ -27,6 +27,7 @@ public final class NetworkInit {
         PayloadTypeRegistry.playS2C().register(EventListPayload.ID, EventListPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(DeleteEventPayload.ID, DeleteEventPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(PreviewMessagePayload.ID, PreviewMessagePayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(RequestListPayload.ID, RequestListPayload.CODEC);
     }
 
     /** Register server-side receivers — called from onInitialize (server/common side). */
@@ -52,6 +53,18 @@ public final class NetworkInit {
                     player.sendSystemMessage(Component.literal(
                         "§c[Preview] Command error: " + e.getMessage()));
                 }
+            });
+        });
+
+        ServerPlayNetworking.registerGlobalReceiver(RequestListPayload.ID, (payload, context) -> {
+            ServerPlayer player = context.player();
+            context.server().execute(() -> {
+                if (!Commands.hasPermission(Commands.LEVEL_GAMEMASTERS).test(player.createCommandSourceStack())) {
+                    player.sendSystemMessage(Component.literal("§c[BattleEvents] No permission."));
+                    return;
+                }
+
+                ServerPlayNetworking.send(player, buildListPayload());
             });
         });
 
