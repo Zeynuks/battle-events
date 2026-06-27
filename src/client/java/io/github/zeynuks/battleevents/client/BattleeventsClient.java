@@ -1,10 +1,12 @@
 package io.github.zeynuks.battleevents.client;
 
 import io.github.zeynuks.battleevents.client.gui.EventEditorScreen;
+import io.github.zeynuks.battleevents.client.gui.EventListScreen;
 import io.github.zeynuks.battleevents.client.preview.GhostRenderer;
 import io.github.zeynuks.battleevents.client.preview.PreviewSession;
 import io.github.zeynuks.battleevents.client.selection.SelectionRenderer;
 import io.github.zeynuks.battleevents.client.selection.SelectionSession;
+import io.github.zeynuks.battleevents.network.EventListPayload;
 import io.github.zeynuks.battleevents.network.OpenEditorPayload;
 import io.github.zeynuks.battleevents.network.SelectionPos1Payload;
 import io.github.zeynuks.battleevents.network.StartPreviewPayload;
@@ -27,10 +29,19 @@ import java.util.List;
 
 public class BattleeventsClient implements ClientModInitializer {
 
+    /** Set by EventListScreen before sending "bt edit" — consumed once by the OpenEditorPayload receiver. */
+    public static EventListPayload pendingListReturn = null;
+
     @Override
     public void onInitializeClient() {
-        ClientPlayNetworking.registerGlobalReceiver(OpenEditorPayload.ID, (payload, context) ->
-            context.client().execute(() -> context.client().setScreen(new EventEditorScreen(payload))));
+        ClientPlayNetworking.registerGlobalReceiver(OpenEditorPayload.ID, (payload, context) -> {
+            EventListPayload back = pendingListReturn;
+            pendingListReturn = null;
+            context.client().execute(() -> context.client().setScreen(new EventEditorScreen(payload, back)));
+        });
+
+        ClientPlayNetworking.registerGlobalReceiver(EventListPayload.ID, (payload, context) ->
+            context.client().execute(() -> context.client().setScreen(new EventListScreen(payload))));
 
         ClientPlayNetworking.registerGlobalReceiver(StartPreviewPayload.ID, (payload, context) -> {
             context.client().execute(() -> {

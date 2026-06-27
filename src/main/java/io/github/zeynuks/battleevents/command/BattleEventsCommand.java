@@ -8,6 +8,8 @@ import io.github.zeynuks.battleevents.Battleevents;
 import io.github.zeynuks.battleevents.event.EventDefinition;
 import io.github.zeynuks.battleevents.event.EventInstance;
 import io.github.zeynuks.battleevents.event.EventStatus;
+import io.github.zeynuks.battleevents.network.EventListPayload;
+import io.github.zeynuks.battleevents.network.NetworkInit;
 import io.github.zeynuks.battleevents.network.OpenEditorPayload;
 import io.github.zeynuks.battleevents.network.StopPreviewPayload;
 import io.github.zeynuks.battleevents.preview.ServerPreviewManager;
@@ -374,6 +376,19 @@ public class BattleEventsCommand {
     }
 
     private static int cmdList(CommandContext<CommandSourceStack> ctx) {
+        // If called by a player: open GUI
+        ServerPlayer player;
+        try {
+            player = ctx.getSource().getPlayerOrException();
+        } catch (CommandSyntaxException e) {
+            // Console fallback — plain text
+            return cmdListText(ctx);
+        }
+        ServerPlayNetworking.send(player, NetworkInit.buildListPayload());
+        return 1;
+    }
+
+    private static int cmdListText(CommandContext<CommandSourceStack> ctx) {
         Collection<EventDefinition> defs  = Battleevents.EVENT_REGISTRY.getAllDefinitions();
         Collection<EventInstance>   insts = Battleevents.EVENT_REGISTRY.getAllInstances();
 
@@ -381,34 +396,23 @@ public class BattleEventsCommand {
             ctx.getSource().sendSuccess(() -> Component.literal("§7No events defined."), false);
             return 1;
         }
-
         StringBuilder sb = new StringBuilder();
-        if (!defs.isEmpty()) {
-            sb.append("§6Definitions (").append(defs.size()).append("):\n");
-            for (EventDefinition def : defs) {
-                sb.append("  §e#").append(def.id)
-                  .append(" §7— ").append(def.name)
-                  .append(" §8(").append(def.containers.size()).append(" containers)\n");
-            }
-        }
-        if (!insts.isEmpty()) {
-            sb.append("§6Instances (").append(insts.size()).append("):\n");
-            for (EventInstance inst : insts) {
-                String statusColor = switch (inst.status) {
+        for (EventDefinition def : defs) {
+            sb.append("§e#").append(def.id).append(" §f— §b").append(def.name)
+              .append(" §7(").append(def.containers.size()).append(" containers)\n");
+            Battleevents.EVENT_REGISTRY.getInstancesForDefinition(def.id).forEach(inst -> {
+                String col = switch (inst.status) {
                     case ACTIVE    -> "§a";
                     case BUILT     -> "§6";
                     case COMPLETED -> "§7";
                     default        -> "§8";
                 };
-                sb.append("  §e").append(inst.instanceId)
-                  .append(" §8[").append(statusColor).append(inst.status.name()).append("§8]")
-                  .append(" §7#").append(inst.defId)
-                  .append(" §8@ §7").append(inst.origin.getX()).append(",")
-                  .append(inst.origin.getY()).append(",").append(inst.origin.getZ())
-                  .append(" §8[§7").append(inst.dimension.identifier()).append("§8]\n");
-            }
+                sb.append("  ").append(col).append(inst.instanceId)
+                  .append(" §8[").append(col).append(inst.status.name()).append("§8]")
+                  .append(" §7@ ").append(inst.origin.getX()).append(",")
+                  .append(inst.origin.getY()).append(",").append(inst.origin.getZ()).append("\n");
+            });
         }
-
         String msg = sb.toString().stripTrailing();
         ctx.getSource().sendSuccess(() -> Component.literal(msg), false);
         return 1;

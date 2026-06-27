@@ -188,6 +188,14 @@ public class EventRegistry {
         definitions.remove(id);
         tryDelete(eventsDir.resolve(id + ".json"));
         tryDelete(structuresDir.resolve(id + ".nbt"));
+        // Also remove all instances that belong to this definition
+        List<String> toRemove = instances.values().stream()
+            .filter(i -> i.defId.equals(id))
+            .map(i -> i.instanceId)
+            .toList();
+        for (String instId : toRemove) {
+            deleteInstance(instId);
+        }
     }
 
     public void saveInstance(EventInstance instance) {

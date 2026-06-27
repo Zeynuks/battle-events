@@ -1,10 +1,12 @@
 package io.github.zeynuks.battleevents.client.gui;
 
+import io.github.zeynuks.battleevents.network.EventListPayload;
 import io.github.zeynuks.battleevents.network.FindContainerPayload;
 import io.github.zeynuks.battleevents.network.OpenEditorPayload;
 import io.github.zeynuks.battleevents.network.SaveEditorPayload;
 import java.util.List;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -32,6 +34,7 @@ public class EventEditorScreen extends Screen {
   private static final int FLAG_BTN_W = 92;
 
   private final OpenEditorPayload data;
+  private final EventListPayload backPayload; // null when opened via command, non-null from list GUI
   private final String[] messages;
   private String defaultMessage;
   private String completionMessage;
@@ -43,8 +46,13 @@ public class EventEditorScreen extends Screen {
   private int deathDropPercent;
 
   public EventEditorScreen(OpenEditorPayload data) {
+    this(data, null);
+  }
+
+  public EventEditorScreen(OpenEditorPayload data, EventListPayload backPayload) {
     super(Component.literal("Event #" + data.defId() + " — " + data.defName()));
     this.data = data;
+    this.backPayload = backPayload;
     this.defaultMessage = data.defDefaultMessage();
     this.completionMessage = data.defCompletionMessage();
     this.flagAllowBlockEdit = data.defAllowBlockEdit();
@@ -195,12 +203,20 @@ public class EventEditorScreen extends Screen {
 
     addRenderableWidget(Button.builder(Component.literal("Save"), btn -> save())
         .pos(cx - 54, actY).size(52, 20).build());
-    addRenderableWidget(Button.builder(Component.literal("Cancel"), btn -> onClose())
+    addRenderableWidget(Button.builder(Component.literal("Cancel"), btn -> cancel())
         .pos(cx + 2, actY).size(52, 20).build());
   }
 
   private static Component flagLabel(String name, boolean value) {
     return Component.literal((value ? "§a✓ " : "§c✗ ") + name);
+  }
+
+  private void cancel() {
+    if (backPayload != null) {
+      Minecraft.getInstance().setScreen(new EventListScreen(backPayload));
+    } else {
+      onClose();
+    }
   }
 
   private void save() {
@@ -212,8 +228,11 @@ public class EventEditorScreen extends Screen {
         flagAllowBlockEdit,
         flagAllowExplosions,
         flagAllowPvp,
-        deathDropPercent
+        deathDropPercent,
+        backPayload != null  // server will reply with a fresh EventListPayload
     ));
+    // If opened from list: close editor now; fresh list arrives from server and reopens the screen
+    // If opened directly: close as usual
     onClose();
   }
 

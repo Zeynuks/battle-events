@@ -24,6 +24,8 @@ public final class NetworkInit {
         PayloadTypeRegistry.playS2C().register(StopPreviewPayload.TYPE, StopPreviewPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(SelectionPos1Payload.ID, SelectionPos1Payload.CODEC);
         PayloadTypeRegistry.playC2S().register(WandCursorPayload.ID, WandCursorPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(EventListPayload.ID, EventListPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(DeleteEventPayload.ID, DeleteEventPayload.CODEC);
     }
 
     /** Register server-side receivers — called from onInitialize (server/common side). */
@@ -31,6 +33,24 @@ public final class NetworkInit {
         ServerPlayNetworking.registerGlobalReceiver(SaveEditorPayload.ID, (payload, context) -> {
             ServerPlayer player = context.player();
             context.server().execute(() -> handleSave(payload, player));
+        });
+
+        ServerPlayNetworking.registerGlobalReceiver(DeleteEventPayload.ID, (payload, context) -> {
+            ServerPlayer player = context.player();
+            context.server().execute(() -> {
+                if (!Commands.hasPermission(Commands.LEVEL_GAMEMASTERS).test(player.createCommandSourceStack())) {
+                    player.sendSystemMessage(Component.literal("§c[BattleEvents] No permission."));
+                    return;
+                }
+                if (Battleevents.EVENT_REGISTRY.getDefinition(payload.defId()).isEmpty()) {
+                    player.sendSystemMessage(Component.literal("§c[BattleEvents] Unknown event: " + payload.defId()));
+                    return;
+                }
+                Battleevents.EVENT_REGISTRY.deleteDefinition(payload.defId());
+                player.sendSystemMessage(Component.literal("§a[BattleEvents] Event §e#" + payload.defId() + " §adeleted."));
+                // Re-send updated list so the GUI refreshes
+                ServerPlayNetworking.send(player, buildListPayload());
+            });
         });
 
         ServerPlayNetworking.registerGlobalReceiver(WandCursorPayload.ID, (payload, context) -> {
@@ -50,6 +70,19 @@ public final class NetworkInit {
             ServerPlayer player = context.player();
             context.server().execute(() -> handleFind(payload, player));
         });
+    }
+
+    public static EventListPayload buildListPayload() {
+        return new EventListPayload(
+            Battleevents.EVENT_REGISTRY.getAllDefinitions().stream()
+                .map(def -> new EventListPayload.DefEntry(
+                    def.id, def.name, def.containers.size(),
+                    Battleevents.EVENT_REGISTRY.getInstancesForDefinition(def.id).stream()
+                        .map(inst -> new EventListPayload.InstEntry(inst.instanceId, inst.status.name()))
+                        .toList()
+                ))
+                .toList()
+        );
     }
 
     private static void handleSave(SaveEditorPayload payload, ServerPlayer player) {
@@ -74,6 +107,9 @@ public final class NetworkInit {
             Battleevents.EVENT_REGISTRY.saveDefinition(def);
             player.sendSystemMessage(Component.literal(
                 "§a[BattleEvents] Event '§e" + def.name + "§a' saved."));
+            if (payload.returnToList()) {
+                ServerPlayNetworking.send(player, buildListPayload());
+            }
         }, () -> player.sendSystemMessage(Component.literal(
             "§c[BattleEvents] Unknown event id: " + payload.defId())));
     }
