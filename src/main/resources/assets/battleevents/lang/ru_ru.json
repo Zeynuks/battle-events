@@ -1,0 +1,11 @@
+{
+  "item.battleevents.wand": "Жезл BattleEvents",
+
+  "battleevents.guard.barrier": "Вы не можете войти в эту зону — событие ещё не началось.",
+  "battleevents.guard.interaction_blocked": "Эта зона защищена — событие ещё не началось.",
+
+  "battleevents.guard.pvp_blocked": "PvP отключён в зоне этого события.",
+
+  "battleevents.container.opened": "%s открыл %s в событии %s!",
+  "battleevents.event.completed": "Событие «%s» завершено — все контейнеры с лутом открыты!"
+}

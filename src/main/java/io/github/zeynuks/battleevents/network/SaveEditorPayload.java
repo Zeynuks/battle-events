@@ -1,0 +1,60 @@
+package io.github.zeynuks.battleevents.network;
+
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** Client → server: save editor results. */
+public record SaveEditorPayload(
+        String defId,
+        String defDefaultMessage,
+        String completionMessage,
+        List<String> containerMessages,
+        // Per-event flags
+        boolean allowBlockEdit,
+        boolean allowExplosions,
+        boolean allowPvp,
+        int deathDropPercent
+) implements CustomPacketPayload {
+
+    public static final CustomPacketPayload.Type<SaveEditorPayload> ID =
+            new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath("battleevents", "save_editor"));
+
+    public static final StreamCodec<FriendlyByteBuf, SaveEditorPayload> CODEC = new StreamCodec<>() {
+        @Override
+        public SaveEditorPayload decode(FriendlyByteBuf buf) {
+            String defId           = buf.readUtf();
+            String defaultMsg      = buf.readUtf();
+            String completionMsg   = buf.readUtf();
+            int count              = buf.readVarInt();
+            List<String> msgs      = new ArrayList<>(count);
+            for (int i = 0; i < count; i++) msgs.add(buf.readUtf());
+            boolean allowBlockEdit  = buf.readBoolean();
+            boolean allowExplosions = buf.readBoolean();
+            boolean allowPvp        = buf.readBoolean();
+            int deathDropPercent    = buf.readVarInt();
+            return new SaveEditorPayload(defId, defaultMsg, completionMsg, msgs,
+                allowBlockEdit, allowExplosions, allowPvp, deathDropPercent);
+        }
+
+        @Override
+        public void encode(FriendlyByteBuf buf, SaveEditorPayload p) {
+            buf.writeUtf(p.defId());
+            buf.writeUtf(p.defDefaultMessage() != null ? p.defDefaultMessage() : "");
+            buf.writeUtf(p.completionMessage() != null ? p.completionMessage() : "");
+            buf.writeVarInt(p.containerMessages().size());
+            for (String m : p.containerMessages()) buf.writeUtf(m != null ? m : "");
+            buf.writeBoolean(p.allowBlockEdit());
+            buf.writeBoolean(p.allowExplosions());
+            buf.writeBoolean(p.allowPvp());
+            buf.writeVarInt(p.deathDropPercent());
+        }
+    };
+
+    @Override
+    public CustomPacketPayload.Type<? extends CustomPacketPayload> type() { return ID; }
+}

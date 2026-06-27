@@ -1,0 +1,11 @@
+{
+  "item.battleevents.wand": "BattleEvents Wand",
+
+  "battleevents.guard.barrier": "You cannot enter this area — the event has not started yet.",
+  "battleevents.guard.interaction_blocked": "This area is protected — the event has not started yet.",
+
+  "battleevents.guard.pvp_blocked": "PvP is disabled in this event area.",
+
+  "battleevents.container.opened": "%s opened %s in %s!",
+  "battleevents.event.completed": "Event '%s' has ended — all loot containers have been opened!"
+}

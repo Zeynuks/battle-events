@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "id": "battleevents",
+  "version": "${version}",
+  "name": "BattleEvents",
+  "description": "",
+  "authors": [],
+  "contact": {},
+  "license": "All-Rights-Reserved",
+  "icon": "assets/battleevents/icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "fabric-datagen": [
+      "io.github.zeynuks.battleevents.client.BattleeventsDataGenerator"
+    ],
+    "client": [
+      "io.github.zeynuks.battleevents.client.BattleeventsClient"
+    ],
+    "main": [
+      "io.github.zeynuks.battleevents.Battleevents"
+    ]
+  },
+  "mixins": [
+    "battleevents.mixins.json",
+    {
+      "config": "battleevents.client.mixins.json",
+      "environment": "client"
+    }
+  ],
+  "depends": {
+    "fabricloader": ">=${loader_version}",
+    "fabric-api": "*",
+    "minecraft": "${minecraft_version}"
+  }
+}

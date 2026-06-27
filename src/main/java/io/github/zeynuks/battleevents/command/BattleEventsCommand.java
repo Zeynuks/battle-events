@@ -1,0 +1,416 @@
+package io.github.zeynuks.battleevents.command;
+
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import io.github.zeynuks.battleevents.Battleevents;
+import io.github.zeynuks.battleevents.event.EventDefinition;
+import io.github.zeynuks.battleevents.event.EventInstance;
+import io.github.zeynuks.battleevents.event.EventStatus;
+import io.github.zeynuks.battleevents.network.OpenEditorPayload;
+import io.github.zeynuks.battleevents.network.StopPreviewPayload;
+import io.github.zeynuks.battleevents.preview.ServerPreviewManager;
+import io.github.zeynuks.battleevents.selection.SelectionManager;
+import io.github.zeynuks.battleevents.structure.StructureCapture;
+import io.github.zeynuks.battleevents.structure.StructurePlacer;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.block.Rotation;
+
+import java.util.Collection;
+import java.util.List;
+
+public class BattleEventsCommand {
+
+    public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+        dispatcher.register(
+            Commands.literal("bt")
+                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+
+                .then(Commands.literal("create")
+                    .then(Commands.argument("name", StringArgumentType.greedyString())
+                        .executes(BattleEventsCommand::cmdCreate)))
+
+                .then(Commands.literal("place")
+                    .then(Commands.argument("event_id", StringArgumentType.word())
+                        .suggests((ctx, builder) -> {
+                            Battleevents.EVENT_REGISTRY.getAllDefinitions()
+                                .forEach(d -> builder.suggest(d.id));
+                            return builder.buildFuture();
+                        })
+                        .executes(BattleEventsCommand::cmdPlace)))
+
+                .then(Commands.literal("confirm")
+                    .executes(BattleEventsCommand::cmdConfirm))
+
+                .then(Commands.literal("cancel")
+                    .executes(BattleEventsCommand::cmdCancel))
+
+                .then(Commands.literal("rotate")
+                    .then(Commands.argument("degrees", StringArgumentType.word())
+                        .suggests((ctx, builder) -> {
+                            for (String d : new String[]{"0", "90", "180", "-90"}) builder.suggest(d);
+                            return builder.buildFuture();
+                        })
+                        .executes(BattleEventsCommand::cmdRotate)))
+
+                .then(Commands.literal("start")
+                    .then(Commands.argument("instance_id", StringArgumentType.word())
+                        .suggests((ctx, builder) -> {
+                            Battleevents.EVENT_REGISTRY.getAllInstances().stream()
+                                .filter(i -> i.status == EventStatus.BUILT)
+                                .forEach(i -> builder.suggest(i.instanceId));
+                            return builder.buildFuture();
+                        })
+                        .executes(BattleEventsCommand::cmdStart)))
+
+                .then(Commands.literal("end")
+                    .then(Commands.argument("instance_id", StringArgumentType.word())
+                        .suggests((ctx, builder) -> {
+                            Battleevents.EVENT_REGISTRY.getAllInstances().stream()
+                                .filter(i -> i.status == EventStatus.ACTIVE)
+                                .forEach(i -> builder.suggest(i.instanceId));
+                            return builder.buildFuture();
+                        })
+                        .executes(BattleEventsCommand::cmdEnd)))
+
+                .then(Commands.literal("edit")
+                    .then(Commands.argument("event_id", StringArgumentType.word())
+                        .suggests((ctx, builder) -> {
+                            Battleevents.EVENT_REGISTRY.getAllDefinitions()
+                                .forEach(d -> builder.suggest(d.id));
+                            return builder.buildFuture();
+                        })
+                        .executes(BattleEventsCommand::cmdEdit)))
+
+                .then(Commands.literal("list")
+                    .executes(BattleEventsCommand::cmdList))
+        );
+    }
+
+    // ── Commands ──────────────────────────────────────────────────────────────
+
+    private static int cmdWand(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        ServerPlayer player = ctx.getSource().getPlayerOrException();
+        SelectionManager.giveWandIfAbsent(player);
+        ctx.getSource().sendSuccess(() -> Component.literal("§6[BattleEvents] Wand given."), false);
+        return 1;
+    }
+
+    private static int cmdCreate(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        String name            = StringArgumentType.getString(ctx, "name");
+        ServerPlayer player    = ctx.getSource().getPlayerOrException();
+        MinecraftServer server = ctx.getSource().getServer();
+
+        SelectionManager.startSelectionMode(player, sel -> {
+            try {
+                ServerLevel selLevel = server.getLevel(sel.dimension());
+                if (selLevel == null) {
+                    player.sendSystemMessage(Component.literal("§c[BattleEvents] Dimension not available."));
+                    return;
+                }
+                StructureCapture.CaptureResult result =
+                    StructureCapture.capture(server, selLevel, sel.pos1(), sel.pos2());
+
+                String id = Battleevents.EVENT_REGISTRY.generateDefinitionId(name);
+                EventDefinition def = new EventDefinition(id, name, result.size(), result.containers());
+                Battleevents.EVENT_REGISTRY.saveDefinition(def);
+                Battleevents.EVENT_REGISTRY.saveStructure(id, result.structureNbt());
+
+                List<OpenEditorPayload.ContainerInfo> containerInfos = result.containers().stream()
+                    .map(c -> new OpenEditorPayload.ContainerInfo(
+                        c.relPos.getX(), c.relPos.getY(), c.relPos.getZ(),
+                        c.blockType,
+                        c.customMessage != null ? c.customMessage : ""))
+                    .toList();
+
+                ServerPlayNetworking.send(player, new OpenEditorPayload(
+                    id, name, "", "",
+                    result.minPos().getX(), result.minPos().getY(), result.minPos().getZ(),
+                    sel.dimension().identifier().toString(),
+                    containerInfos,
+                    false, false, true, 100
+                ));
+
+                player.sendSystemMessage(Component.literal(
+                    "§a[BattleEvents] Event §e#" + id + " '" + name + "' §acaptured ("
+                    + result.containers().size() + " containers). Opening editor..."
+                ));
+            } catch (Exception e) {
+                Battleevents.LOGGER.error("[BattleEvents] /bt create failed for name='{}'", name, e);
+                player.sendSystemMessage(Component.literal(
+                    "§c[BattleEvents] Capture failed: " + e.getClass().getSimpleName() + ": " + e.getMessage()
+                ));
+            }
+        });
+        return 1;
+    }
+
+    private static int cmdPlace(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        String eventId      = StringArgumentType.getString(ctx, "event_id");
+        ServerPlayer player = ctx.getSource().getPlayerOrException();
+
+        EventDefinition def = Battleevents.EVENT_REGISTRY.getDefinition(eventId).orElse(null);
+        if (def == null) {
+            ctx.getSource().sendFailure(Component.literal("Unknown event id: §e" + eventId));
+            return 0;
+        }
+        if (Battleevents.EVENT_REGISTRY.loadStructure(eventId).isEmpty()) {
+            ctx.getSource().sendFailure(Component.literal("No structure NBT for: §e" + eventId));
+            return 0;
+        }
+
+        SelectionManager.startPlaceMode(player, eventId);
+
+        ctx.getSource().sendSuccess(() -> Component.literal(
+            "§6[BattleEvents] Right-click a block to place §e#" + eventId + " '" + def.name + "' §6there."
+            + "\n§7Use §e/bt rotate 90 §7to rotate, §e/bt cancel §7to abort."
+        ), false);
+        return 1;
+    }
+
+    private static int cmdConfirm(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        ServerPlayer player = ctx.getSource().getPlayerOrException();
+
+        ServerPreviewManager.PreviewData preview = ServerPreviewManager.get(player).orElse(null);
+        if (preview == null) {
+            ctx.getSource().sendFailure(Component.literal("No active preview. Use §e/bt place <id>§c first."));
+            return 0;
+        }
+
+        EventDefinition def = Battleevents.EVENT_REGISTRY.getDefinition(preview.defId()).orElse(null);
+        if (def == null) {
+            ctx.getSource().sendFailure(Component.literal("Event definition no longer exists: §e" + preview.defId()));
+            ServerPreviewManager.clear(player);
+            return 0;
+        }
+
+        MinecraftServer server = ctx.getSource().getServer();
+        ServerLevel level      = (ServerLevel) player.level();
+
+        try {
+            EventInstance instance = StructurePlacer.place(
+                server, level, def, preview.origin(), preview.rotation(), preview.mirror());
+
+            ServerPreviewManager.clear(player);
+            ServerPlayNetworking.send(player, new StopPreviewPayload());
+            SelectionManager.removeWandFromInventory(player);
+
+            ctx.getSource().sendSuccess(() -> Component.literal(
+                "§a[BattleEvents] Event §e#" + def.id + " '" + def.name + "' §aplaced. Instance: §e" + instance.instanceId
+            ), true);
+        } catch (Exception e) {
+            Battleevents.LOGGER.error("Failed to place event {}", preview.defId(), e);
+            ctx.getSource().sendFailure(Component.literal("Failed to place event: " + e.getMessage()));
+            return 0;
+        }
+        return 1;
+    }
+
+    private static int cmdCancel(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        ServerPlayer player      = ctx.getSource().getPlayerOrException();
+        boolean hadPreview       = ServerPreviewManager.has(player);
+        boolean hadPlaceMode     = SelectionManager.isInPlaceMode(player);
+        boolean hadSelectMode    = SelectionManager.isInSelectionMode(player);
+
+        if (!hadPreview && !hadPlaceMode && !hadSelectMode) {
+            ctx.getSource().sendFailure(Component.literal("Nothing active to cancel."));
+            return 0;
+        }
+
+        if (hadPlaceMode) {
+            SelectionManager.getAndClearPendingPlace(player);
+            SelectionManager.removeWandFromInventory(player);
+        }
+        if (hadSelectMode) {
+            SelectionManager.cancelSelectionMode(player);
+        }
+        if (hadPreview) {
+            ServerPreviewManager.clear(player);
+            ServerPlayNetworking.send(player, new StopPreviewPayload());
+            SelectionManager.removeWandFromInventory(player);
+        }
+
+        ctx.getSource().sendSuccess(() -> Component.literal("§6[BattleEvents] Cancelled."), false);
+        return 1;
+    }
+
+    private static int cmdRotate(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        String arg          = StringArgumentType.getString(ctx, "degrees").trim();
+        ServerPlayer player = ctx.getSource().getPlayerOrException();
+        Rotation rotation = switch (arg) {
+            case "0"   -> Rotation.NONE;
+            case "90"  -> Rotation.CLOCKWISE_90;
+            case "180" -> Rotation.CLOCKWISE_180;
+            case "-90" -> Rotation.COUNTERCLOCKWISE_90;
+            default    -> null;
+        };
+        if (rotation == null) {
+            ctx.getSource().sendFailure(Component.literal("Invalid rotation. Use: 0, 90, 180, -90"));
+            return 0;
+        }
+        SelectionManager.setRotation(player, rotation);
+        ctx.getSource().sendSuccess(() -> Component.literal(
+            "§6[BattleEvents] Rotation set to §e" + arg + "°§6."
+        ), false);
+        return 1;
+    }
+
+    private static int cmdStart(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        String instanceId = StringArgumentType.getString(ctx, "instance_id");
+
+        EventInstance inst = Battleevents.EVENT_REGISTRY.getInstance(instanceId).orElse(null);
+        if (inst == null) {
+            ctx.getSource().sendFailure(Component.literal("Unknown instance: §e" + instanceId));
+            return 0;
+        }
+        if (inst.status != EventStatus.BUILT) {
+            ctx.getSource().sendFailure(Component.literal(
+                "Instance §e" + instanceId + "§c must be BUILT to start (currently §e" + inst.status.name() + "§c)."));
+            return 0;
+        }
+
+        // One definition cannot have two ACTIVE instances simultaneously
+        boolean alreadyActive = Battleevents.EVENT_REGISTRY.getInstancesForDefinition(inst.defId).stream()
+            .anyMatch(i -> i.status == EventStatus.ACTIVE && !i.instanceId.equals(instanceId));
+        if (alreadyActive) {
+            ctx.getSource().sendFailure(Component.literal(
+                "§cEvent §e#" + inst.defId + "§c already has an ACTIVE instance running. End it first."));
+            return 0;
+        }
+
+        inst.status = EventStatus.ACTIVE;
+        Battleevents.EVENT_REGISTRY.saveInstance(inst);
+
+        EventDefinition def = Battleevents.EVENT_REGISTRY.getDefinition(inst.defId).orElse(null);
+        String defName = def != null ? def.name : inst.defId;
+
+        ctx.getSource().sendSuccess(() -> Component.literal(
+            "§a[BattleEvents] §e'" + defName + "' §astarted! Barrier removed, loot tracking active."
+        ), true);
+        return 1;
+    }
+
+    private static int cmdEnd(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        String instanceId = StringArgumentType.getString(ctx, "instance_id");
+
+        EventInstance inst = Battleevents.EVENT_REGISTRY.getInstance(instanceId).orElse(null);
+        if (inst == null) {
+            ctx.getSource().sendFailure(Component.literal("Unknown instance: §e" + instanceId));
+            return 0;
+        }
+        if (inst.status != EventStatus.ACTIVE) {
+            ctx.getSource().sendFailure(Component.literal(
+                "Instance §e" + instanceId + "§c must be ACTIVE to end (currently §e" + inst.status.name() + "§c)."));
+            return 0;
+        }
+
+        inst.status = EventStatus.COMPLETED;
+        Battleevents.EVENT_REGISTRY.saveInstance(inst);
+
+        EventDefinition def = Battleevents.EVENT_REGISTRY.getDefinition(inst.defId).orElse(null);
+        String defName  = def != null ? def.name : inst.defId;
+        int looted = def != null ? (int) def.containers.stream()
+            .filter(e -> inst.lootedContainers.contains(
+                io.github.zeynuks.battleevents.runtime.LootTracker.containerWorldPos(inst, e)))
+            .count() : 0;
+        int total = def != null ? def.containers.size() : 0;
+
+        ctx.getSource().sendSuccess(() -> Component.literal(
+            "§6[BattleEvents] §e'" + defName + "' §6ended manually. Looted: §e" + looted + "/" + total + "§6 containers."
+        ), true);
+        return 1;
+    }
+
+    private static int cmdEdit(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        String eventId      = StringArgumentType.getString(ctx, "event_id");
+        ServerPlayer player = ctx.getSource().getPlayerOrException();
+
+        EventDefinition def = Battleevents.EVENT_REGISTRY.getDefinition(eventId).orElse(null);
+        if (def == null) {
+            ctx.getSource().sendFailure(Component.literal("Unknown event id: §e" + eventId));
+            return 0;
+        }
+
+        // Find a placed instance to drive the "Find" button origin coordinates
+        EventInstance refInst = Battleevents.EVENT_REGISTRY.getInstancesForDefinition(eventId).stream()
+            .filter(i -> i.status == EventStatus.BUILT || i.status == EventStatus.ACTIVE)
+            .findFirst().orElse(null);
+
+        int ox = 0, oy = 0, oz = 0;
+        String dimId = "minecraft:overworld";
+        if (refInst != null) {
+            ox    = refInst.origin.getX();
+            oy    = refInst.origin.getY();
+            oz    = refInst.origin.getZ();
+            dimId = refInst.dimension.identifier().toString();
+        }
+
+        List<OpenEditorPayload.ContainerInfo> containerInfos = def.containers.stream()
+            .map(c -> new OpenEditorPayload.ContainerInfo(
+                c.relPos.getX(), c.relPos.getY(), c.relPos.getZ(),
+                c.blockType,
+                c.customMessage != null ? c.customMessage : ""))
+            .toList();
+
+        final int fox = ox, foy = oy, foz = oz;
+        final String fdimId = dimId;
+        ServerPlayNetworking.send(player, new OpenEditorPayload(
+            eventId, def.name,
+            def.defaultMessage != null ? def.defaultMessage : "",
+            def.completionMessage != null ? def.completionMessage : "",
+            fox, foy, foz, fdimId, containerInfos,
+            def.allowBlockEdit, def.allowExplosions, def.allowPvp, def.deathDropPercent));
+
+        ctx.getSource().sendSuccess(() -> Component.literal(
+            "§6[BattleEvents] Opening editor for §e#" + eventId + " '" + def.name + "'..."), false);
+        return 1;
+    }
+
+    private static int cmdList(CommandContext<CommandSourceStack> ctx) {
+        Collection<EventDefinition> defs  = Battleevents.EVENT_REGISTRY.getAllDefinitions();
+        Collection<EventInstance>   insts = Battleevents.EVENT_REGISTRY.getAllInstances();
+
+        if (defs.isEmpty() && insts.isEmpty()) {
+            ctx.getSource().sendSuccess(() -> Component.literal("§7No events defined."), false);
+            return 1;
+        }
+
+        StringBuilder sb = new StringBuilder();
+        if (!defs.isEmpty()) {
+            sb.append("§6Definitions (").append(defs.size()).append("):\n");
+            for (EventDefinition def : defs) {
+                sb.append("  §e#").append(def.id)
+                  .append(" §7— ").append(def.name)
+                  .append(" §8(").append(def.containers.size()).append(" containers)\n");
+            }
+        }
+        if (!insts.isEmpty()) {
+            sb.append("§6Instances (").append(insts.size()).append("):\n");
+            for (EventInstance inst : insts) {
+                String statusColor = switch (inst.status) {
+                    case ACTIVE    -> "§a";
+                    case BUILT     -> "§6";
+                    case COMPLETED -> "§7";
+                    default        -> "§8";
+                };
+                sb.append("  §e").append(inst.instanceId)
+                  .append(" §8[").append(statusColor).append(inst.status.name()).append("§8]")
+                  .append(" §7#").append(inst.defId)
+                  .append(" §8@ §7").append(inst.origin.getX()).append(",")
+                  .append(inst.origin.getY()).append(",").append(inst.origin.getZ())
+                  .append(" §8[§7").append(inst.dimension.identifier()).append("§8]\n");
+            }
+        }
+
+        String msg = sb.toString().stripTrailing();
+        ctx.getSource().sendSuccess(() -> Component.literal(msg), false);
+        return 1;
+    }
+}
