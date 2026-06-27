@@ -11,6 +11,8 @@ import java.util.List;
 /** Client → server: save editor results. */
 public record SaveEditorPayload(
         String defId,
+        String defName,
+        String startMessage,
         String defDefaultMessage,
         String completionMessage,
         List<String> containerMessages,
@@ -18,7 +20,7 @@ public record SaveEditorPayload(
         boolean allowExplosions,
         boolean allowPvp,
         int deathDropPercent,
-        boolean returnToList  // true when opened from EventListScreen; server replies with EventListPayload
+        boolean returnToList
 ) implements CustomPacketPayload {
 
     public static final CustomPacketPayload.Type<SaveEditorPayload> ID =
@@ -28,6 +30,8 @@ public record SaveEditorPayload(
         @Override
         public SaveEditorPayload decode(FriendlyByteBuf buf) {
             String defId            = buf.readUtf();
+            String defName          = buf.readUtf();
+            String startMsg         = buf.readUtf();
             String defaultMsg       = buf.readUtf();
             String completionMsg    = buf.readUtf();
             int count               = buf.readVarInt();
@@ -38,15 +42,17 @@ public record SaveEditorPayload(
             boolean allowPvp        = buf.readBoolean();
             int deathDropPercent    = buf.readVarInt();
             boolean returnToList    = buf.readBoolean();
-            return new SaveEditorPayload(defId, defaultMsg, completionMsg, msgs,
+            return new SaveEditorPayload(defId, defName, startMsg, defaultMsg, completionMsg, msgs,
                 allowBlockEdit, allowExplosions, allowPvp, deathDropPercent, returnToList);
         }
 
         @Override
         public void encode(FriendlyByteBuf buf, SaveEditorPayload p) {
             buf.writeUtf(p.defId());
-            buf.writeUtf(p.defDefaultMessage() != null ? p.defDefaultMessage() : "");
-            buf.writeUtf(p.completionMessage()  != null ? p.completionMessage()  : "");
+            buf.writeUtf(p.defName()              != null ? p.defName()              : "");
+            buf.writeUtf(p.startMessage()         != null ? p.startMessage()         : "");
+            buf.writeUtf(p.defDefaultMessage()    != null ? p.defDefaultMessage()    : "");
+            buf.writeUtf(p.completionMessage()    != null ? p.completionMessage()    : "");
             buf.writeVarInt(p.containerMessages().size());
             for (String m : p.containerMessages()) buf.writeUtf(m != null ? m : "");
             buf.writeBoolean(p.allowBlockEdit());

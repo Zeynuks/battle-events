@@ -133,7 +133,7 @@ public class BattleEventsCommand {
                     .toList();
 
                 ServerPlayNetworking.send(player, new OpenEditorPayload(
-                    id, name, "", "",
+                    id, name, "", "", "",
                     result.minPos().getX(), result.minPos().getY(), result.minPos().getZ(),
                     sel.dimension().identifier().toString(),
                     containerInfos,
@@ -296,6 +296,26 @@ public class BattleEventsCommand {
         ctx.getSource().sendSuccess(() -> Component.literal(
             "§a[BattleEvents] §e'" + defName + "' §astarted! Barrier removed, loot tracking active."
         ), true);
+
+        // Broadcast start message if configured
+        if (def != null && def.startMessage != null && !def.startMessage.isBlank()) {
+            MinecraftServer server = ctx.getSource().getServer();
+            final EventInstance fInst = inst;
+            String resolved = def.startMessage.replace("%event%", def.name);
+            if (resolved.startsWith("/")) {
+                try {
+                    server.getCommands().performPrefixedCommand(
+                        server.createCommandSourceStack().withSuppressedOutput(), resolved);
+                } catch (Exception e) {
+                    Battleevents.LOGGER.error("[BattleEvents] Failed to execute start command: {}", resolved, e);
+                }
+            } else {
+                Component msg = Component.literal(resolved);
+                server.getPlayerList().getPlayers().stream()
+                    .filter(p -> p.level().dimension().equals(fInst.dimension))
+                    .forEach(p -> p.sendSystemMessage(msg));
+            }
+        }
         return 1;
     }
 
@@ -365,7 +385,8 @@ public class BattleEventsCommand {
         final String fdimId = dimId;
         ServerPlayNetworking.send(player, new OpenEditorPayload(
             eventId, def.name,
-            def.defaultMessage != null ? def.defaultMessage : "",
+            def.startMessage      != null ? def.startMessage      : "",
+            def.defaultMessage    != null ? def.defaultMessage    : "",
             def.completionMessage != null ? def.completionMessage : "",
             fox, foy, foz, fdimId, containerInfos,
             def.allowBlockEdit, def.allowExplosions, def.allowPvp, def.deathDropPercent));

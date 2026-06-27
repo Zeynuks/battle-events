@@ -12,12 +12,12 @@ import java.util.List;
 public record OpenEditorPayload(
         String defId,
         String defName,
+        String defStartMessage,
         String defDefaultMessage,
         String defCompletionMessage,
         int originX, int originY, int originZ,
         String dimensionId,
         List<ContainerInfo> containers,
-        // Per-event flags
         boolean defAllowBlockEdit,
         boolean defAllowExplosions,
         boolean defAllowPvp,
@@ -32,13 +32,14 @@ public record OpenEditorPayload(
     public static final StreamCodec<FriendlyByteBuf, OpenEditorPayload> CODEC = new StreamCodec<>() {
         @Override
         public OpenEditorPayload decode(FriendlyByteBuf buf) {
-            String defId            = buf.readUtf();
-            String defName          = buf.readUtf();
-            String defDefaultMsg    = buf.readUtf();
-            String defCompletionMsg = buf.readUtf();
+            String defId          = buf.readUtf();
+            String defName        = buf.readUtf();
+            String startMsg       = buf.readUtf();
+            String defaultMsg     = buf.readUtf();
+            String completionMsg  = buf.readUtf();
             int ox = buf.readVarInt(), oy = buf.readVarInt(), oz = buf.readVarInt();
-            String dimId            = buf.readUtf();
-            int count               = buf.readVarInt();
+            String dimId          = buf.readUtf();
+            int count             = buf.readVarInt();
             List<ContainerInfo> list = new ArrayList<>(count);
             for (int i = 0; i < count; i++) {
                 int rx = buf.readVarInt(), ry = buf.readVarInt(), rz = buf.readVarInt();
@@ -48,7 +49,7 @@ public record OpenEditorPayload(
             boolean allowExplosions = buf.readBoolean();
             boolean allowPvp        = buf.readBoolean();
             int deathDropPercent    = buf.readVarInt();
-            return new OpenEditorPayload(defId, defName, defDefaultMsg, defCompletionMsg,
+            return new OpenEditorPayload(defId, defName, startMsg, defaultMsg, completionMsg,
                 ox, oy, oz, dimId, list,
                 allowBlockEdit, allowExplosions, allowPvp, deathDropPercent);
         }
@@ -57,7 +58,8 @@ public record OpenEditorPayload(
         public void encode(FriendlyByteBuf buf, OpenEditorPayload p) {
             buf.writeUtf(p.defId());
             buf.writeUtf(p.defName());
-            buf.writeUtf(p.defDefaultMessage() != null ? p.defDefaultMessage() : "");
+            buf.writeUtf(p.defStartMessage()      != null ? p.defStartMessage()      : "");
+            buf.writeUtf(p.defDefaultMessage()    != null ? p.defDefaultMessage()    : "");
             buf.writeUtf(p.defCompletionMessage() != null ? p.defCompletionMessage() : "");
             buf.writeVarInt(p.originX()); buf.writeVarInt(p.originY()); buf.writeVarInt(p.originZ());
             buf.writeUtf(p.dimensionId());

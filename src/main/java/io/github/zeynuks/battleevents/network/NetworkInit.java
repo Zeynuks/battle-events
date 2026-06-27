@@ -26,6 +26,7 @@ public final class NetworkInit {
         PayloadTypeRegistry.playC2S().register(WandCursorPayload.ID, WandCursorPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(EventListPayload.ID, EventListPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(DeleteEventPayload.ID, DeleteEventPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(PreviewMessagePayload.ID, PreviewMessagePayload.CODEC);
     }
 
     /** Register server-side receivers — called from onInitialize (server/common side). */
@@ -33,6 +34,25 @@ public final class NetworkInit {
         ServerPlayNetworking.registerGlobalReceiver(SaveEditorPayload.ID, (payload, context) -> {
             ServerPlayer player = context.player();
             context.server().execute(() -> handleSave(payload, player));
+        });
+
+        ServerPlayNetworking.registerGlobalReceiver(PreviewMessagePayload.ID, (payload, context) -> {
+            ServerPlayer player = context.player();
+            context.server().execute(() -> {
+                if (!Commands.hasPermission(Commands.LEVEL_GAMEMASTERS).test(player.createCommandSourceStack())) return;
+                // Replace @a / @p with @s so only this player receives the preview
+                String cmd = payload.resolvedCommand()
+                    .replace("@a", "@s")
+                    .replace("@p", "@s");
+                try {
+                    // performPrefixedCommand strips the leading '/' and runs as the given source
+                    context.server().getCommands().performPrefixedCommand(
+                        player.createCommandSourceStack().withSuppressedOutput(), cmd);
+                } catch (Exception e) {
+                    player.sendSystemMessage(Component.literal(
+                        "§c[Preview] Command error: " + e.getMessage()));
+                }
+            });
         });
 
         ServerPlayNetworking.registerGlobalReceiver(DeleteEventPayload.ID, (payload, context) -> {
@@ -92,6 +112,8 @@ public final class NetworkInit {
             return;
         }
         Battleevents.EVENT_REGISTRY.getDefinition(payload.defId()).ifPresentOrElse(def -> {
+            if (payload.defName() != null && !payload.defName().isBlank()) def.name = payload.defName();
+            def.startMessage      = payload.startMessage().isBlank()      ? null : payload.startMessage();
             def.defaultMessage    = payload.defDefaultMessage().isBlank() ? null : payload.defDefaultMessage();
             def.completionMessage = payload.completionMessage().isBlank() ? null : payload.completionMessage();
             def.allowBlockEdit    = payload.allowBlockEdit();

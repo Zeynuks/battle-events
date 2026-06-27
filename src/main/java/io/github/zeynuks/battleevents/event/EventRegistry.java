@@ -50,13 +50,14 @@ public class EventRegistry {
     }
 
     private record EventDefinitionDto(
-            String id, String name, PosDto size, String defaultMessage,
-            List<ContainerEntryDto> containers,
+            String id, String name, PosDto size, String startMessage, String defaultMessage,
+            String completionMessage, List<ContainerEntryDto> containers,
             boolean allowBlockEdit, boolean allowExplosions, boolean allowPvp, int deathDropPercent
     ) {
         static EventDefinitionDto of(EventDefinition d) {
             return new EventDefinitionDto(
-                    d.id, d.name, PosDto.of(d.size), d.defaultMessage,
+                    d.id, d.name, PosDto.of(d.size), d.startMessage, d.defaultMessage,
+                    d.completionMessage,
                     d.containers.stream().map(ContainerEntryDto::of).toList(),
                     d.allowBlockEdit, d.allowExplosions, d.allowPvp, d.deathDropPercent
             );
@@ -67,7 +68,9 @@ public class EventRegistry {
                     id, name, size.toVec3i(),
                     containers.stream().map(ContainerEntryDto::toEntry).collect(Collectors.toList())
             );
+            def.startMessage = startMessage;
             def.defaultMessage = defaultMessage;
+            def.completionMessage = completionMessage;
             def.allowBlockEdit = allowBlockEdit;
             def.allowExplosions = allowExplosions;
             def.allowPvp = allowPvp;
