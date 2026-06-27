@@ -18,65 +18,60 @@ import net.minecraft.network.chat.Component;
 
 public class EventEditorScreen extends Screen {
 
-  // ── Layout constants ────────────────────────────────────────────────────
-  private static final int PER_PAGE    = 4;
+  private static final int PER_PAGE = 4;
   private static final int FIELD_HALF_W = 150;
-  private static final int FLAG_BTN_W  = 92;
-  private static final int TEST_BTN_W  = 44;
-  private static final int ROW_H       = 38;
+  private static final int FLAG_BTN_W = 92;
+  private static final int TEST_BTN_W = 44;
+  private static final int ROW_H = 38;
 
-  // Page 0 — Settings (messages + rules)
-  private static final int P0_NAME_LBL   = 22;
-  private static final int P0_NAME_BOX   = 32;
-  private static final int P0_START_LBL  = 54;
-  private static final int P0_START_BOX  = 64;
-  private static final int P0_DEF_LBL    = 87;
-  private static final int P0_DEF_BOX    = 97;
-  private static final int P0_COMP_LBL   = 120;
-  private static final int P0_COMP_BOX   = 130;
-  private static final int P0_FLAGS_LBL  = 153;
-  private static final int P0_FLAGS_ROW  = 163;
-  private static final int P0_DROP_LBL   = 187;
-  private static final int P0_DROP_BOX   = 197;
+  private static final int P0_NAME_LBL = 22;
+  private static final int P0_NAME_BOX = 32;
+  private static final int P0_START_LBL = 54;
+  private static final int P0_START_BOX = 64;
+  private static final int P0_DEF_LBL = 87;
+  private static final int P0_DEF_BOX = 97;
+  private static final int P0_COMP_LBL = 120;
+  private static final int P0_COMP_BOX = 130;
+  private static final int P0_FLAGS_LBL = 153;
+  private static final int P0_FLAGS_ROW = 163;
+  private static final int P0_DROP_LBL = 187;
+  private static final int P0_DROP_BOX = 197;
 
-  // Container pages
   private static final int PC_HEADER_Y = 35;
-  private static final int PC_START_Y  = 50;
+  private static final int PC_START_Y = 50;
 
-  // ── State ───────────────────────────────────────────────────────────────
   private final OpenEditorPayload data;
-  private final EventListPayload  backPayload;
+  private final EventListPayload backPayload;
 
-  private String   name;
-  private String   startMessage;
-  private String   defaultMessage;
-  private String   completionMessage;
+  private String name;
+  private String startMessage;
+  private String defaultMessage;
+  private String completionMessage;
   private final String[] messages;
-  private boolean  flagAllowBlockEdit;
-  private boolean  flagAllowExplosions;
-  private boolean  flagAllowPvp;
-  private int      deathDropPercent;
+  private boolean flagAllowBlockEdit;
+  private boolean flagAllowExplosions;
+  private boolean flagAllowPvp;
+  private int deathDropPercent;
 
-  private int     page           = 0;
-  private boolean pendingDelete  = false;
+  private int page = 0;
+  private boolean pendingDelete = false;
 
-  // ── Constructors ────────────────────────────────────────────────────────
   public EventEditorScreen(OpenEditorPayload data) {
     this(data, null);
   }
 
   public EventEditorScreen(OpenEditorPayload data, EventListPayload backPayload) {
     super(Component.literal("Event #" + data.defId()));
-    this.data             = data;
-    this.backPayload      = backPayload;
-    this.name             = data.defName();
-    this.startMessage     = data.defStartMessage();
-    this.defaultMessage   = data.defDefaultMessage();
+    this.data = data;
+    this.backPayload = backPayload;
+    this.name = data.defName();
+    this.startMessage = data.defStartMessage();
+    this.defaultMessage = data.defDefaultMessage();
     this.completionMessage = data.defCompletionMessage();
-    this.flagAllowBlockEdit  = data.defAllowBlockEdit();
+    this.flagAllowBlockEdit = data.defAllowBlockEdit();
     this.flagAllowExplosions = data.defAllowExplosions();
-    this.flagAllowPvp        = data.defAllowPvp();
-    this.deathDropPercent    = data.defDeathDropPercent();
+    this.flagAllowPvp = data.defAllowPvp();
+    this.deathDropPercent = data.defDeathDropPercent();
 
     this.messages = new String[data.containers().size()];
     for (int i = 0; i < messages.length; i++) {
@@ -84,17 +79,15 @@ public class EventEditorScreen extends Screen {
     }
   }
 
-  // ── Init ─────────────────────────────────────────────────────────────────
   @Override
   protected void init() {
     super.init();
     buildWidgets();
   }
 
-  // ── Widget construction ───────────────────────────────────────────────────
   private void buildWidgets() {
     clearWidgets();
-    int cx  = this.width / 2;
+    int cx = this.width / 2;
     int navY = this.height - 46;
     int actY = this.height - 24;
 
@@ -103,84 +96,89 @@ public class EventEditorScreen extends Screen {
       return;
     }
 
-    // Page content
-    if (page == 0) buildSettingsPage(cx);
-    else buildContainerPage(cx, page - 1);
+    if (page == 0) {
+      buildSettingsPage(cx);
+    } else {
+      buildContainerPage(cx, page - 1);
+    }
 
-    // Navigation
     int totalPages = totalPages();
 
-    Button prev = Button.builder(Component.literal("◀ Prev"), btn -> { page--; buildWidgets(); })
-        .pos(cx - FIELD_HALF_W, navY).size(58, 20).build();
+    Button prev = Button.builder(Component.literal("◀ Prev"), btn -> {
+      page--;
+      buildWidgets();
+    }).pos(cx - FIELD_HALF_W, navY).size(58, 20).build();
     prev.active = page > 0;
     addRenderableWidget(prev);
 
-    Button next = Button.builder(Component.literal("Next ▶"), btn -> { page++; buildWidgets(); })
-        .pos(cx + FIELD_HALF_W - 58, navY).size(58, 20).build();
+    Button next = Button.builder(Component.literal("Next ▶"), btn -> {
+      page++;
+      buildWidgets();
+    }).pos(cx + FIELD_HALF_W - 58, navY).size(58, 20).build();
     next.active = page < totalPages - 1;
     addRenderableWidget(next);
 
-    // Action row: [Delete left] ... [Save] [Cancel]
     addRenderableWidget(Button.builder(Component.literal("§cDelete"), btn -> {
       pendingDelete = true;
       buildWidgets();
     }).pos(cx - FIELD_HALF_W, actY).size(60, 20).build());
 
-    addRenderableWidget(Button.builder(Component.literal("Save"), btn -> save())
-        .pos(cx - 54, actY).size(52, 20).build());
-    addRenderableWidget(Button.builder(Component.literal("Cancel"), btn -> cancel())
-        .pos(cx + 2, actY).size(52, 20).build());
+    addRenderableWidget(
+        Button.builder(Component.literal("Save"), btn -> save()).pos(cx - 54, actY).size(52, 20)
+            .build());
+    addRenderableWidget(
+        Button.builder(Component.literal("Cancel"), btn -> cancel()).pos(cx + 2, actY).size(52, 20)
+            .build());
   }
 
-  // ── Page 0: Settings (messages + rules) ──────────────────────────────────
   private void buildSettingsPage(int cx) {
     int boxW = FIELD_HALF_W * 2 - TEST_BTN_W - 4;
     int testX = cx + FIELD_HALF_W - TEST_BTN_W;
 
-    // Name
     addRenderableWidget(new StringWidget(cx - FIELD_HALF_W, P0_NAME_LBL, FIELD_HALF_W * 2, 10,
         Component.literal("§7Event name:"), this.font));
-    EditBox nameBox = new EditBox(this.font, cx - FIELD_HALF_W, P0_NAME_BOX,
-        FIELD_HALF_W * 2, 20, Component.empty());
+    EditBox nameBox = new EditBox(this.font, cx - FIELD_HALF_W, P0_NAME_BOX, FIELD_HALF_W * 2, 20,
+        Component.empty());
     nameBox.setMaxLength(64);
     nameBox.setValue(name);
     nameBox.setResponder(t -> this.name = t);
     addRenderableWidget(nameBox);
 
-    // Start message
     addRenderableWidget(new StringWidget(cx - FIELD_HALF_W, P0_START_LBL, FIELD_HALF_W * 2, 10,
         Component.literal("§7Start message:"), this.font));
-    EditBox startBox = new EditBox(this.font, cx - FIELD_HALF_W, P0_START_BOX, boxW, 20, Component.empty());
+    EditBox startBox = new EditBox(this.font, cx - FIELD_HALF_W, P0_START_BOX, boxW, 20,
+        Component.empty());
     startBox.setMaxLength(2048);
     startBox.setValue(startMessage);
-    startBox.setHint(Component.literal("§8Broadcast on §e/bt start §8— %event%"));
+    setBoundedHint(startBox, boxW, "§8Broadcast on §e/bt start §8— %event%");
     startBox.setResponder(t -> this.startMessage = t);
     addRenderableWidget(startBox);
     addRenderableWidget(testButton(testX, P0_START_BOX, () -> previewMessage(startMessage, "")));
 
-    // Default container message
     addRenderableWidget(new StringWidget(cx - FIELD_HALF_W, P0_DEF_LBL, FIELD_HALF_W * 2, 10,
         Component.literal("§7Default container message:"), this.font));
-    EditBox defBox = new EditBox(this.font, cx - FIELD_HALF_W, P0_DEF_BOX, boxW, 20, Component.empty());
+    EditBox defBox = new EditBox(this.font, cx - FIELD_HALF_W, P0_DEF_BOX, boxW, 20,
+        Component.empty());
     defBox.setMaxLength(2048);
     defBox.setValue(defaultMessage);
-    defBox.setHint(Component.literal("§8Fallback for all containers — %player% %event% %container%"));
+    setBoundedHint(defBox, boxW, "§8Fallback for all containers — %player% %event% %container%");
     defBox.setResponder(t -> this.defaultMessage = t);
     addRenderableWidget(defBox);
-    addRenderableWidget(testButton(testX, P0_DEF_BOX, () -> previewMessage(defaultMessage, "Chest")));
+    addRenderableWidget(
+        testButton(testX, P0_DEF_BOX, () -> previewMessage(defaultMessage, "Chest")));
 
-    // Completion message
     addRenderableWidget(new StringWidget(cx - FIELD_HALF_W, P0_COMP_LBL, FIELD_HALF_W * 2, 10,
         Component.literal("§7Completion message:"), this.font));
-    EditBox compBox = new EditBox(this.font, cx - FIELD_HALF_W, P0_COMP_BOX, boxW, 20, Component.empty());
+    EditBox compBox = new EditBox(this.font, cx - FIELD_HALF_W, P0_COMP_BOX, boxW, 20,
+        Component.empty());
     compBox.setMaxLength(2048);
     compBox.setValue(completionMessage);
-    compBox.setHint(Component.literal("§8Broadcast when all containers looted — %event%"));
+    setBoundedHint(compBox, boxW, "§8Broadcast when all containers looted — %event%");
     compBox.setResponder(t -> this.completionMessage = t);
     addRenderableWidget(compBox);
-    addRenderableWidget(testButton(testX, P0_COMP_BOX, () -> previewMessage(completionMessage, "")));
+    addRenderableWidget(
+        testButton(testX, P0_COMP_BOX, () -> previewMessage(completionMessage, "")));
 
-    // Flags
     addRenderableWidget(new StringWidget(cx - FIELD_HALF_W, P0_FLAGS_LBL, FIELD_HALF_W * 2, 10,
         Component.literal("§7Flags:"), this.font));
     int flagX = cx - FIELD_HALF_W;
@@ -197,25 +195,26 @@ public class EventEditorScreen extends Screen {
       b.setMessage(flagLabel("PvP", flagAllowPvp));
     }).pos(flagX + (FLAG_BTN_W + 2) * 2, P0_FLAGS_ROW).size(FLAG_BTN_W, 20).build());
 
-    // Drop %
     addRenderableWidget(new StringWidget(cx - FIELD_HALF_W, P0_DROP_LBL, FIELD_HALF_W * 2, 10,
         Component.literal("§7Drop % on death §8(0 = keep all, 100 = drop all):"), this.font));
-    EditBox dropBox = new EditBox(this.font, cx - FIELD_HALF_W, P0_DROP_BOX, 60, 20, Component.empty());
+    EditBox dropBox = new EditBox(this.font, cx - FIELD_HALF_W, P0_DROP_BOX, 60, 20,
+        Component.empty());
     dropBox.setMaxLength(3);
     dropBox.setFilter(s -> s.isEmpty() || s.matches("\\d{1,3}"));
     dropBox.setValue(String.valueOf(deathDropPercent));
     dropBox.setResponder(text -> {
       if (!text.isEmpty()) {
-        try { this.deathDropPercent = Math.clamp(Integer.parseInt(text), 0, 100); }
-        catch (NumberFormatException ignored) {}
+        try {
+          this.deathDropPercent = Math.clamp(Integer.parseInt(text), 0, 100);
+        } catch (NumberFormatException ignored) {
+        }
       }
     });
     addRenderableWidget(dropBox);
   }
 
-  // ── Container pages ───────────────────────────────────────────────────────
   private void buildContainerPage(int cx, int containerPage) {
-    int boxW  = FIELD_HALF_W * 2 - TEST_BTN_W - 4 - 48; // find btn + gap + test btn + gap
+    int boxW = FIELD_HALF_W * 2 - TEST_BTN_W - 4 - 48;
     int findX = cx + FIELD_HALF_W - 44;
     int testX = cx + FIELD_HALF_W - TEST_BTN_W - 48;
 
@@ -227,30 +226,32 @@ public class EventEditorScreen extends Screen {
 
     for (int i = 0; i < PER_PAGE; i++) {
       int idx = from + i;
-      if (idx >= total) break;
+      if (idx >= total) {
+        break;
+      }
 
       OpenEditorPayload.ContainerInfo ci = data.containers().get(idx);
       int rowY = PC_START_Y + i * ROW_H;
 
-      String labelStr = (idx + 1) + ". §e" + prettifyBlock(ci.blockType())
-          + " §7@(" + ci.rx() + "," + ci.ry() + "," + ci.rz() + ")";
+      String labelStr =
+          (idx + 1) + ". §e" + prettifyBlock(ci.blockType()) + " §7@(" + ci.rx() + "," + ci.ry()
+              + "," + ci.rz() + ")";
       addRenderableWidget(new StringWidget(cx - FIELD_HALF_W, rowY, FIELD_HALF_W * 2, 10,
           Component.literal(labelStr), this.font));
 
-      EditBox box = new EditBox(this.font, cx - FIELD_HALF_W, rowY + 14, boxW, 20, Component.empty());
+      EditBox box = new EditBox(this.font, cx - FIELD_HALF_W, rowY + 14, boxW, 20,
+          Component.empty());
       box.setMaxLength(2048);
       box.setValue(messages[idx]);
-      box.setHint(Component.literal("§8Custom message (empty = use default)"));
+      setBoundedHint(box, boxW, "§8Custom message (empty = use default)");
       final int finalIdx = idx;
       box.setResponder(text -> messages[finalIdx] = text);
       addRenderableWidget(box);
 
-      // [Test] button — preview the resolved message for this container
       final int capturedIdx = idx;
       addRenderableWidget(testButton(testX, rowY + 14,
           () -> previewMessage(messages[capturedIdx], prettifyBlock(ci.blockType()))));
 
-      // [Find] button — particle highlight
       addRenderableWidget(Button.builder(Component.literal("Find"), btn -> {
         int ax = data.originX() + ci.rx();
         int ay = data.originY() + ci.ry();
@@ -260,7 +261,6 @@ public class EventEditorScreen extends Screen {
     }
   }
 
-  // ── Delete confirmation ───────────────────────────────────────────────────
   private void buildDeleteConfirmation(int cx, int navY, int actY) {
     addRenderableWidget(new StringWidget(cx - FIELD_HALF_W, navY - 10, FIELD_HALF_W * 2, 10,
         Component.literal("§cDelete event §e#" + data.defId() + " — " + data.defName() + "§c?"),
@@ -271,7 +271,7 @@ public class EventEditorScreen extends Screen {
 
     addRenderableWidget(Button.builder(Component.literal("§cConfirm Delete"), btn -> {
       ClientPlayNetworking.send(new DeleteEventPayload(data.defId()));
-      onClose(); // server will send EventListPayload which reopens list if applicable
+      onClose();
     }).pos(cx - 110, actY).size(108, 20).build());
 
     addRenderableWidget(Button.builder(Component.literal("Cancel"), btn -> {
@@ -280,40 +280,48 @@ public class EventEditorScreen extends Screen {
     }).pos(cx + 2, actY).size(108, 20).build());
   }
 
-  // ── Helpers ───────────────────────────────────────────────────────────────
   private int totalPages() {
     int containerPages = (int) Math.ceil((double) data.containers().size() / PER_PAGE);
     return 1 + Math.max(0, containerPages);
   }
 
   private Button testButton(int x, int y, Runnable action) {
-    return Button.builder(Component.literal("§dTest"), btn -> action.run())
-        .pos(x, y).size(TEST_BTN_W, 20).build();
+    return Button.builder(Component.literal("§dTest"), btn -> action.run()).pos(x, y)
+        .size(TEST_BTN_W, 20).build();
+  }
+
+  private void setBoundedHint(EditBox box, int width, String hintText) {
+    int innerWidth = width - 12;
+    if (this.font.width(hintText) > innerWidth) {
+      String truncated =
+          this.font.plainSubstrByWidth(hintText, innerWidth - this.font.width("...")) + "...";
+      box.setHint(Component.literal(truncated));
+    } else {
+      box.setHint(Component.literal(hintText));
+    }
   }
 
   private void previewMessage(String template, String containerType) {
     Minecraft mc = Minecraft.getInstance();
-    if (mc.player == null) return;
+    if (mc.player == null) {
+      return;
+    }
 
     if (template == null || template.isBlank()) {
-      mc.player.displayClientMessage(
-          Component.literal("§8[Preview] §7(empty — will use fallback)"), false);
+      mc.player.displayClientMessage(Component.literal("§8[Preview] §7(empty — will use fallback)"),
+          false);
       return;
     }
 
     String playerName = mc.player.getName().getString();
-    String eventName  = (name != null && !name.isBlank()) ? name : data.defName();
-    String resolved   = template
-        .replace("%player%", playerName)
-        .replace("%event%",  eventName)
+    String eventName = (name != null && !name.isBlank()) ? name : data.defName();
+    String resolved = template.replace("%player%", playerName).replace("%event%", eventName)
         .replace("%container%", containerType.isEmpty() ? "Container" : containerType);
 
     if (resolved.startsWith("/")) {
-      // Send to server: @a → @s so only this player sees the result
       ClientPlayNetworking.send(new PreviewMessagePayload(resolved));
     } else {
-      mc.player.displayClientMessage(
-          Component.literal("§8[Preview] §r" + resolved), false);
+      mc.player.displayClientMessage(Component.literal("§8[Preview] §r" + resolved), false);
     }
   }
 
@@ -326,41 +334,28 @@ public class EventEditorScreen extends Screen {
   }
 
   private void save() {
-    ClientPlayNetworking.send(new SaveEditorPayload(
-        data.defId(),
-        name,
-        startMessage,
-        defaultMessage,
-        completionMessage,
-        List.of(messages),
-        flagAllowBlockEdit,
-        flagAllowExplosions,
-        flagAllowPvp,
-        deathDropPercent,
-        backPayload != null
-    ));
+    ClientPlayNetworking.send(
+        new SaveEditorPayload(data.defId(), name, startMessage, defaultMessage, completionMessage,
+            List.of(messages), flagAllowBlockEdit, flagAllowExplosions, flagAllowPvp,
+            deathDropPercent, backPayload != null));
     onClose();
   }
 
-  // ── Rendering ─────────────────────────────────────────────────────────────
   @Override
   public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
     super.render(g, mouseX, mouseY, delta);
     int cx = this.width / 2;
 
-    // Title: show current name if on page 0, else event id+name
-    String titleStr = "§eEvent §f#" + data.defId() + " — §b"
-        + ((name != null && !name.isBlank()) ? name : data.defName());
+    String titleStr =
+        "§eEvent §f#" + data.defId() + " — §b" + ((name != null && !name.isBlank()) ? name
+            : data.defName());
     g.drawCenteredString(this.font, titleStr, cx, 10, 0xFFFFFF);
 
-    // Centered page indicator
     if (!pendingDelete) {
-      g.drawCenteredString(this.font,
-          "Page " + (page + 1) + " / " + totalPages(),
-          cx, this.height - 49, 0x888888);
+      g.drawCenteredString(this.font, "Page " + (page + 1) + " / " + totalPages(), cx,
+          this.height - 49, 0x888888);
     }
 
-    // Dark overlay for delete confirmation
     if (pendingDelete) {
       int navY = this.height - 46;
       g.fill(cx - FIELD_HALF_W - 6, navY - 18, cx + FIELD_HALF_W + 6, navY + 30, 0xCC000000);
@@ -368,9 +363,10 @@ public class EventEditorScreen extends Screen {
   }
 
   @Override
-  public boolean isPauseScreen() { return false; }
+  public boolean isPauseScreen() {
+    return false;
+  }
 
-  // ── Static helpers ────────────────────────────────────────────────────────
   private static Component flagLabel(String name, boolean value) {
     return Component.literal((value ? "§a✓ " : "§c✗ ") + name);
   }
