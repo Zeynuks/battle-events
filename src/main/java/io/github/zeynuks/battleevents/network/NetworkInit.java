@@ -1,6 +1,8 @@
 package io.github.zeynuks.battleevents.network;
 
 import io.github.zeynuks.battleevents.Battleevents;
+import io.github.zeynuks.battleevents.event.EventDefinition;
+import io.github.zeynuks.battleevents.preview.ServerPreviewManager;
 import io.github.zeynuks.battleevents.selection.SelectionManager;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -10,6 +12,7 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.block.Rotation;
 
 public final class NetworkInit {
 
@@ -28,6 +31,7 @@ public final class NetworkInit {
         PayloadTypeRegistry.playC2S().register(DeleteEventPayload.ID, DeleteEventPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(PreviewMessagePayload.ID, PreviewMessagePayload.CODEC);
         PayloadTypeRegistry.playC2S().register(RequestListPayload.ID, RequestListPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(MovePreviewPayload.ID, MovePreviewPayload.CODEC);
     }
 
     /** Register server-side receivers — called from onInitialize (server/common side). */
@@ -103,6 +107,61 @@ public final class NetworkInit {
             ServerPlayer player = context.player();
             context.server().execute(() -> handleFind(payload, player));
         });
+
+        ServerPlayNetworking.registerGlobalReceiver(MovePreviewPayload.ID, (payload, context) -> {
+            ServerPlayer player = context.player();
+            context.server().execute(() -> {
+                if (!Commands.hasPermission(Commands.LEVEL_GAMEMASTERS).test(player.createCommandSourceStack())) return;
+                ServerPreviewManager.get(player).ifPresent(prev -> {
+                    EventDefinition def = Battleevents.EVENT_REGISTRY.getDefinition(prev.defId()).orElse(null);
+                    if (def == null) return;
+
+                    // Keep the double-precision centre as canonical reference to avoid rounding drift.
+                    double cx = prev.cx() + payload.dx();
+                    double cz = prev.cz() + payload.dz();
+                    int    y  = prev.origin().getY() + payload.dy();
+
+                    Rotation newRot = payload.rotate() ? stepRotation(prev.rotation()) : prev.rotation();
+
+                    // Derive the integer corner origin from the centre + new rotation.
+                    double w = def.size.getX() - 1.0;
+                    double d = def.size.getZ() - 1.0;
+                    double[] off = centerOffsetXZ(newRot, w, d);
+                    BlockPos newOrigin = new BlockPos(
+                            (int) Math.round(cx - off[0]),
+                            y,
+                            (int) Math.round(cz - off[1]));
+
+                    SelectionManager.setRotation(player, newRot);
+                    ServerPreviewManager.startPreviewMoved(player, prev.defId(), newOrigin, cx, cz, newRot, true);
+                });
+            });
+        });
+    }
+
+    private static Rotation stepRotation(Rotation r) {
+        return switch (r) {
+            case NONE                -> Rotation.CLOCKWISE_90;
+            case CLOCKWISE_90        -> Rotation.CLOCKWISE_180;
+            case CLOCKWISE_180       -> Rotation.COUNTERCLOCKWISE_90;
+            case COUNTERCLOCKWISE_90 -> Rotation.NONE;
+        };
+    }
+
+    /**
+     * Centre offset from the corner origin for each rotation (derived from transformRelPos):
+     *   NONE   → (+½(W-1),  +½(D-1))
+     *   CW90   → (-½(D-1),  +½(W-1))   [block (rx,rz)→(-rz,rx)]
+     *   CW180  → (-½(W-1),  -½(D-1))
+     *   CCW90  → (+½(D-1),  -½(W-1))
+     */
+    private static double[] centerOffsetXZ(Rotation rot, double w, double d) {
+        return switch (rot) {
+            case NONE                -> new double[]{ w / 2.0,  d / 2.0};
+            case CLOCKWISE_90        -> new double[]{-d / 2.0,  w / 2.0};
+            case CLOCKWISE_180       -> new double[]{-w / 2.0, -d / 2.0};
+            case COUNTERCLOCKWISE_90 -> new double[]{ d / 2.0, -w / 2.0};
+        };
     }
 
     public static EventListPayload buildListPayload() {

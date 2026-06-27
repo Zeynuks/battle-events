@@ -24,7 +24,17 @@ public final class ServerPreviewManager {
 
     private ServerPreviewManager() {}
 
-    public record PreviewData(String defId, BlockPos origin, Rotation rotation, Mirror mirror) {}
+    /**
+     * @param cx  world-space X centre of the structure (double to avoid rounding drift)
+     * @param cz  world-space Z centre of the structure
+     */
+    public record PreviewData(
+            String defId,
+            BlockPos origin,
+            Rotation rotation,
+            Mirror mirror,
+            double cx,
+            double cz) {}
 
     private static final Map<UUID, PreviewData> previews = new HashMap<>();
 
@@ -44,34 +54,64 @@ public final class ServerPreviewManager {
         previews.remove(player.getUUID());
     }
 
-    /** Loads event data, sends StartPreviewPayload to client, and stores server-side preview state. */
+    // ── Public entry points ───────────────────────────────────────────────────
+
+    /** Initial placement (RMB on block / in air). Computes centre from origin + structure size. */
     public static void startPreview(ServerPlayer player, String defId, BlockPos origin) {
+        startPreview(player, defId, origin, false);
+    }
+
+    /** Same as above with optional quiet mode (no chat hint). */
+    public static void startPreview(ServerPlayer player, String defId, BlockPos origin, boolean quiet) {
         EventDefinition def = Battleevents.EVENT_REGISTRY.getDefinition(defId).orElse(null);
-        CompoundTag structureNbt = Battleevents.EVENT_REGISTRY.loadStructure(defId).orElse(null);
-        if (def == null || structureNbt == null) {
+        if (def == null) {
             player.sendSystemMessage(Component.literal("§c[BattleEvents] Event data not found: " + defId));
             return;
         }
+        double cx = origin.getX() + (def.size.getX() - 1) / 2.0;
+        double cz = origin.getZ() + (def.size.getZ() - 1) / 2.0;
+        sendPreview(player, def, origin, SelectionManager.getRotation(player),
+                SelectionManager.getMirror(player), cx, cz, quiet);
+    }
 
-        Rotation rotation = SelectionManager.getRotation(player);
-        Mirror   mirror   = SelectionManager.getMirror(player);
+    /**
+     * Move / rotate path: caller maintains cx/cz precisely so rotations don't drift.
+     * The origin has already been computed from (cx, cz) by the caller.
+     */
+    public static void startPreviewMoved(ServerPlayer player, String defId,
+                                         BlockPos origin, double cx, double cz,
+                                         Rotation rotation, boolean quiet) {
+        EventDefinition def = Battleevents.EVENT_REGISTRY.getDefinition(defId).orElse(null);
+        if (def == null) return;
+        sendPreview(player, def, origin, rotation, SelectionManager.getMirror(player), cx, cz, quiet);
+    }
 
+    // ── Internal ──────────────────────────────────────────────────────────────
+
+    private static void sendPreview(ServerPlayer player, EventDefinition def,
+                                    BlockPos origin, Rotation rotation, Mirror mirror,
+                                    double cx, double cz, boolean quiet) {
+        CompoundTag structureNbt = Battleevents.EVENT_REGISTRY.loadStructure(def.id).orElse(null);
+        if (structureNbt == null) {
+            player.sendSystemMessage(Component.literal("§c[BattleEvents] No structure NBT for: " + def.id));
+            return;
+        }
         try {
             List<StartPreviewPayload.BlockEntry> blocks = GhostBlockParser.fromStructureNbt(structureNbt);
-            set(player, new PreviewData(defId, origin, rotation, mirror));
+            set(player, new PreviewData(def.id, origin, rotation, mirror, cx, cz));
             ServerPlayNetworking.send(player, new StartPreviewPayload(
-                defId,
-                origin.getX(), origin.getY(), origin.getZ(),
-                rotation.name(), mirror.name(),
-                blocks
-            ));
-            player.sendSystemMessage(Component.literal(
-                "§6[BattleEvents] Preview for §e'" + def.name + "' §6at "
-                + origin.getX() + "," + origin.getY() + "," + origin.getZ()
-                + ".\n§7Use §e/bt confirm §7to build or §e/bt cancel §7to abort."
-            ));
+                    def.id,
+                    origin.getX(), origin.getY(), origin.getZ(),
+                    rotation.name(), mirror.name(),
+                    blocks));
+            if (!quiet) {
+                player.sendSystemMessage(Component.literal(
+                        "§6[BattleEvents] Preview for §e'" + def.name + "' §6at "
+                        + origin.getX() + "," + origin.getY() + "," + origin.getZ()
+                        + ".\n§7Arrows=move, §e+/-§7=height, §eR§7=rotate, §e/bt confirm§7=build, §e/bt cancel§7=abort."));
+            }
         } catch (Exception e) {
-            Battleevents.LOGGER.error("[BattleEvents] startPreview failed for '{}' at {}", defId, origin, e);
+            Battleevents.LOGGER.error("[BattleEvents] preview failed for '{}' at {}", def.id, origin, e);
             player.sendSystemMessage(Component.literal("§c[BattleEvents] Preview failed: " + e.getMessage()));
         }
     }

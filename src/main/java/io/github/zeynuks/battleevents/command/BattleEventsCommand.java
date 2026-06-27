@@ -23,8 +23,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.level.block.Rotation;
-
 import java.util.Collection;
 import java.util.List;
 
@@ -53,14 +51,6 @@ public class BattleEventsCommand {
 
                 .then(Commands.literal("cancel")
                     .executes(BattleEventsCommand::cmdCancel))
-
-                .then(Commands.literal("rotate")
-                    .then(Commands.argument("degrees", StringArgumentType.word())
-                        .suggests((ctx, builder) -> {
-                            for (String d : new String[]{"0", "90", "180", "-90"}) builder.suggest(d);
-                            return builder.buildFuture();
-                        })
-                        .executes(BattleEventsCommand::cmdRotate)))
 
                 .then(Commands.literal("start")
                     .then(Commands.argument("instance_id", StringArgumentType.word())
@@ -171,8 +161,8 @@ public class BattleEventsCommand {
         SelectionManager.startPlaceMode(player, eventId);
 
         ctx.getSource().sendSuccess(() -> Component.literal(
-            "§6[BattleEvents] Right-click a block to place §e#" + eventId + " '" + def.name + "' §6there."
-            + "\n§7Use §e/bt rotate 90 §7to rotate, §e/bt cancel §7to abort."
+            "§6[BattleEvents] Right-click to place §e#" + eventId + " '" + def.name + "' §6(block or air)."
+            + "\n§7Arrows=move, §e+/-§7=height, §eR§7=rotate, §e/bt cancel§7=abort."
         ), false);
         return 1;
     }
@@ -240,27 +230,6 @@ public class BattleEventsCommand {
         }
 
         ctx.getSource().sendSuccess(() -> Component.literal("§6[BattleEvents] Cancelled."), false);
-        return 1;
-    }
-
-    private static int cmdRotate(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
-        String arg          = StringArgumentType.getString(ctx, "degrees").trim();
-        ServerPlayer player = ctx.getSource().getPlayerOrException();
-        Rotation rotation = switch (arg) {
-            case "0"   -> Rotation.NONE;
-            case "90"  -> Rotation.CLOCKWISE_90;
-            case "180" -> Rotation.CLOCKWISE_180;
-            case "-90" -> Rotation.COUNTERCLOCKWISE_90;
-            default    -> null;
-        };
-        if (rotation == null) {
-            ctx.getSource().sendFailure(Component.literal("Invalid rotation. Use: 0, 90, 180, -90"));
-            return 0;
-        }
-        SelectionManager.setRotation(player, rotation);
-        ctx.getSource().sendSuccess(() -> Component.literal(
-            "§6[BattleEvents] Rotation set to §e" + arg + "°§6."
-        ), false);
         return 1;
     }
 

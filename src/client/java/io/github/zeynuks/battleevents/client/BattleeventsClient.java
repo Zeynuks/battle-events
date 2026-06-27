@@ -8,6 +8,7 @@ import io.github.zeynuks.battleevents.client.preview.PreviewSession;
 import io.github.zeynuks.battleevents.client.selection.SelectionRenderer;
 import io.github.zeynuks.battleevents.client.selection.SelectionSession;
 import io.github.zeynuks.battleevents.network.EventListPayload;
+import io.github.zeynuks.battleevents.network.MovePreviewPayload;
 import io.github.zeynuks.battleevents.network.OpenEditorPayload;
 import io.github.zeynuks.battleevents.network.RequestListPayload;
 import io.github.zeynuks.battleevents.network.SelectionPos1Payload;
@@ -15,6 +16,7 @@ import io.github.zeynuks.battleevents.network.StartPreviewPayload;
 import io.github.zeynuks.battleevents.network.StopPreviewPayload;
 import io.github.zeynuks.battleevents.network.WandCursorPayload;
 import io.github.zeynuks.battleevents.selection.WandItem;
+import java.util.Arrays;
 import java.util.List;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -41,6 +43,19 @@ public class BattleeventsClient implements ClientModInitializer {
    */
   public static EventListPayload pendingListReturn = null;
 
+  // ── Preview keyboard controls ─────────────────────────────────────────────
+  // Indices: 0=UP 1=DOWN 2=LEFT 3=RIGHT 4=PLUS(=) 5=MINUS 6=R
+  private static final int[] PREVIEW_GLFW_KEYS = {
+      GLFW.GLFW_KEY_UP, GLFW.GLFW_KEY_DOWN,
+      GLFW.GLFW_KEY_LEFT, GLFW.GLFW_KEY_RIGHT,
+      GLFW.GLFW_KEY_EQUAL, GLFW.GLFW_KEY_MINUS,
+      GLFW.GLFW_KEY_R
+  };
+  private static final int   PREVIEW_INITIAL_DELAY = 12; // ticks before hold-repeat
+  private static final int   PREVIEW_REPEAT_RATE   = 3;  // ticks per repeat when held
+  private static final int[] previewKeyTicks   = new int[7];
+  private static final boolean[] previewKeyHeld = new boolean[7];
+
   public static final KeyMapping.Category BATTLEEVENTS_CATEGORY = KeyMapping.Category.register(
       Identifier.fromNamespaceAndPath("battleevents", "custom_category")
   );
@@ -62,6 +77,7 @@ public class BattleeventsClient implements ClientModInitializer {
           ClientPlayNetworking.send(new RequestListPayload());
         }
       }
+      tickPreviewKeys(client);
     });
     ClientPlayNetworking.registerGlobalReceiver(OpenEditorPayload.ID, (payload, context) -> {
       EventListPayload back = pendingListReturn;
@@ -129,6 +145,66 @@ public class BattleeventsClient implements ClientModInitializer {
     });
 
     // Scroll-wheel depth adjustment is handled by ScrollDepthMixin.
+  }
+
+  /**
+   * Camera-relative arrow-key / +/- / R controls for the active placement preview.
+   * Only fires when a preview is shown and no screen is open.
+   */
+  private static void tickPreviewKeys(net.minecraft.client.Minecraft client) {
+    if (PreviewSession.CURRENT == null || client.player == null
+        || client.screen != null || client.getConnection() == null) {
+      Arrays.fill(previewKeyTicks, 0);
+      Arrays.fill(previewKeyHeld, false);
+      return;
+    }
+
+    long window = client.getWindow().handle();
+
+    // Snap player yaw to nearest cardinal direction.
+    // Minecraft yaw: 0=South(+Z), 90=West(-X), 180=North(-Z), 270=East(+X)
+    float yawRaw = client.player.getYRot();
+    float yaw    = ((yawRaw % 360) + 360) % 360;
+    int   snap   = ((int) Math.round(yaw / 90)) % 4; // 0=S 1=W 2=N 3=E
+
+    // Forward and right vectors in [dx, dz] per snapped cardinal
+    int[][] FWD = {{0, 1}, {-1, 0}, {0, -1}, {1, 0}};
+    int[][] RGT = {{-1, 0}, {0, 1}, {1, 0}, {0, -1}};
+
+    for (int i = 0; i < PREVIEW_GLFW_KEYS.length; i++) {
+      boolean down = GLFW.glfwGetKey(window, PREVIEW_GLFW_KEYS[i]) == GLFW.GLFW_PRESS;
+      if (!down) {
+        previewKeyTicks[i] = 0;
+        previewKeyHeld[i]  = false;
+        continue;
+      }
+
+      boolean fire;
+      if (!previewKeyHeld[i]) {
+        fire = true;
+        previewKeyTicks[i] = 0;
+      } else {
+        previewKeyTicks[i]++;
+        int t = previewKeyTicks[i];
+        fire = t >= PREVIEW_INITIAL_DELAY && (t - PREVIEW_INITIAL_DELAY) % PREVIEW_REPEAT_RATE == 0;
+      }
+      previewKeyHeld[i] = true;
+
+      if (fire) {
+        int dx = 0, dy = 0, dz = 0;
+        boolean rotate = false;
+        switch (i) {
+          case 0 -> { dx = FWD[snap][0]; dz = FWD[snap][1]; }   // UP    → forward
+          case 1 -> { dx = -FWD[snap][0]; dz = -FWD[snap][1]; } // DOWN  → backward
+          case 2 -> { dx = -RGT[snap][0]; dz = -RGT[snap][1]; } // LEFT
+          case 3 -> { dx = RGT[snap][0];  dz = RGT[snap][1];  } // RIGHT
+          case 4 -> dy =  1;   // = / +
+          case 5 -> dy = -1;   // -
+          case 6 -> rotate = true; // R
+        }
+        ClientPlayNetworking.send(new MovePreviewPayload(dx, dy, dz, rotate));
+      }
+    }
   }
 
   private static BlockPos transformRelPos(int rx, int ry, int rz,

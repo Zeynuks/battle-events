@@ -19,11 +19,39 @@ public class WandItem extends Item {
         super(properties);
     }
 
-    // RMB in air is intercepted client-side by WandCursorMixin, which sends WandCursorPayload.
-    // The server handles it in NetworkInit; nothing to do here.
+    /**
+     * RMB in air (no block target):
+     *  - When in place mode: start preview at look-vector position.
+     *  - When preview is already shown: reposition it to look-vector position.
+     *  - Otherwise: WandCursorMixin handles selection pos2 via C→S payload.
+     */
     @Override
     public InteractionResult use(Level level, Player player, InteractionHand hand) {
+        if (level.isClientSide()) return InteractionResult.SUCCESS;
+        if (!(player instanceof ServerPlayer sp)) return InteractionResult.PASS;
+
+        BlockPos airPos = lookVectorPos(sp);
+
+        Optional<String> defId = SelectionManager.getAndClearPendingPlace(sp);
+        if (defId.isPresent()) {
+            ServerPreviewManager.startPreview(sp, defId.get(), airPos);
+            return InteractionResult.SUCCESS;
+        }
+
+        if (ServerPreviewManager.has(sp)) {
+            ServerPreviewManager.get(sp).ifPresent(prev ->
+                ServerPreviewManager.startPreview(sp, prev.defId(), airPos));
+            return InteractionResult.SUCCESS;
+        }
+
         return InteractionResult.PASS;
+    }
+
+    private static BlockPos lookVectorPos(ServerPlayer player) {
+        Vec3 eye  = player.getEyePosition();
+        Vec3 look = player.getLookAngle();
+        Vec3 tgt  = eye.add(look.scale(10.0));
+        return BlockPos.containing(tgt.x, tgt.y, tgt.z);
     }
 
     @Override
