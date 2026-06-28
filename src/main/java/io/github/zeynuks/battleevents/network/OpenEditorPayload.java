@@ -24,7 +24,7 @@ public record OpenEditorPayload(
         int defDeathDropPercent
 ) implements CustomPacketPayload {
 
-    public record ContainerInfo(int rx, int ry, int rz, String blockType, String message) {}
+    public record ContainerInfo(int rx, int ry, int rz, String blockType, String message, boolean ignored) {}
 
     public static final CustomPacketPayload.Type<OpenEditorPayload> ID =
             new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath("battleevents", "open_editor"));
@@ -43,7 +43,10 @@ public record OpenEditorPayload(
             List<ContainerInfo> list = new ArrayList<>(count);
             for (int i = 0; i < count; i++) {
                 int rx = buf.readVarInt(), ry = buf.readVarInt(), rz = buf.readVarInt();
-                list.add(new ContainerInfo(rx, ry, rz, buf.readUtf(), buf.readUtf()));
+                String blockType = buf.readUtf();
+                String message   = buf.readUtf();
+                boolean ignored  = buf.readBoolean();
+                list.add(new ContainerInfo(rx, ry, rz, blockType, message, ignored));
             }
             boolean allowBlockEdit  = buf.readBoolean();
             boolean allowExplosions = buf.readBoolean();
@@ -68,6 +71,7 @@ public record OpenEditorPayload(
                 buf.writeVarInt(ci.rx()); buf.writeVarInt(ci.ry()); buf.writeVarInt(ci.rz());
                 buf.writeUtf(ci.blockType());
                 buf.writeUtf(ci.message() != null ? ci.message() : "");
+                buf.writeBoolean(ci.ignored());
             }
             buf.writeBoolean(p.defAllowBlockEdit());
             buf.writeBoolean(p.defAllowExplosions());

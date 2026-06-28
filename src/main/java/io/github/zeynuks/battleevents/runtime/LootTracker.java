@@ -10,6 +10,9 @@ import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -18,6 +21,8 @@ import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.level.Level;
+
+import java.util.List;
 
 public final class LootTracker {
 
@@ -35,12 +40,15 @@ public final class LootTracker {
             EventDefinition def = Battleevents.EVENT_REGISTRY.getDefinition(inst.defId).orElse(null);
             if (def == null) return;
 
-            ContainerEntry entry = findContainerEntry(inst, def, pos);
-            if (entry == null) return;
+            // For a double chest, always use the LEFT half as the canonical entry
+            BlockPos canonical = canonicalContainerPos(state, pos);
 
-            if (inst.lootedContainers.contains(pos)) return;
+            ContainerEntry entry = findContainerEntry(inst, def, canonical);
+            if (entry == null || entry.ignored) return;
 
-            inst.lootedContainers.add(pos);
+            if (inst.lootedContainers.contains(canonical)) return;
+
+            inst.lootedContainers.add(canonical);
             // Block is already gone — use state from the AFTER callback for the name
             String blockName = state.getBlock().getName().getString();
             String template = resolveTemplate(entry, def);
@@ -75,12 +83,15 @@ public final class LootTracker {
             EventDefinition def = Battleevents.EVENT_REGISTRY.getDefinition(inst.defId).orElse(null);
             if (def == null) return InteractionResult.PASS;
 
-            ContainerEntry entry = findContainerEntry(inst, def, pos);
-            if (entry == null) return InteractionResult.PASS;
+            // For a double chest, always use the LEFT half as the canonical entry
+            BlockPos canonical = canonicalContainerPos(level.getBlockState(pos), pos);
 
-            if (inst.lootedContainers.contains(pos)) return InteractionResult.PASS;
+            ContainerEntry entry = findContainerEntry(inst, def, canonical);
+            if (entry == null || entry.ignored) return InteractionResult.PASS;
 
-            inst.lootedContainers.add(pos);
+            if (inst.lootedContainers.contains(canonical)) return InteractionResult.PASS;
+
+            inst.lootedContainers.add(canonical);
 
             ServerLevel serverLevel = (ServerLevel) level;
             sendContainerMessage(entry, def, serverPlayer, level, pos, serverLevel);
@@ -93,6 +104,19 @@ public final class LootTracker {
     }
 
     // -------------------------------------------------------------------------
+
+    /**
+     * Double chests consist of two BlockEntities. We canonicalize to the LEFT half so that
+     * opening or breaking either half maps to the same ContainerEntry.
+     * For single-block containers (barrel, shulker, single chest …) returns pos unchanged.
+     */
+    private static BlockPos canonicalContainerPos(BlockState state, BlockPos pos) {
+        if (state.getBlock() instanceof ChestBlock
+                && state.getValue(ChestBlock.TYPE) == ChestType.RIGHT) {
+            return ChestBlock.getConnectedBlockPos(pos, state);
+        }
+        return pos;
+    }
 
     private static ContainerEntry findContainerEntry(EventInstance inst, EventDefinition def, BlockPos worldPos) {
         for (ContainerEntry entry : def.containers) {
@@ -160,7 +184,7 @@ public final class LootTracker {
      * as a chat message to the triggering player.
      */
     private static void dispatchMessage(String resolved, ServerPlayer player, ServerLevel level) {
-        if (resolved.startsWith("/")) {
+        if (isCommand(resolved, level.getServer())) {
             executeCommand(resolved, level.getServer());
         } else {
             player.sendSystemMessage(Component.literal(resolved));
@@ -170,9 +194,12 @@ public final class LootTracker {
     // -------------------------------------------------------------------------
 
     private static void checkCompletion(EventInstance inst, EventDefinition def, ServerLevel level) {
-        if (def.containers.isEmpty()) return;
+        // Only tracked (non-ignored) containers count toward completion
+        List<ContainerEntry> tracked = def.containers.stream()
+            .filter(e -> !e.ignored).toList();
+        if (tracked.isEmpty()) return;
 
-        boolean allLooted = def.containers.stream()
+        boolean allLooted = tracked.stream()
             .allMatch(e -> inst.lootedContainers.contains(containerWorldPos(inst, e)));
         if (!allLooted) return;
 
@@ -194,7 +221,7 @@ public final class LootTracker {
 
         if (template != null && !template.isBlank()) {
             String resolved = template.replace("%event%", def.name);
-            if (resolved.startsWith("/")) {
+            if (isCommand(resolved, server)) {
                 executeCommand(resolved, server);
             } else {
                 Component msg = Component.literal(resolved);
@@ -211,15 +238,27 @@ public final class LootTracker {
     }
 
     /**
-     * Executes a command string (including the leading '/') from the server's op-level source.
-     * Used for /tellraw, /title, and any other command configured as an event message.
+     * Returns true if the text should be executed as a server command.
+     * Accepts both "/tellraw ..." and "tellraw ..." forms by checking whether the first
+     * word (minus any leading '/') is a registered command in Brigadier's root.
      */
-    private static void executeCommand(String commandWithSlash, MinecraftServer server) {
+    private static boolean isCommand(String text, MinecraftServer server) {
+        String first = text.trim().split("\\s+", 2)[0];
+        if (first.startsWith("/")) first = first.substring(1);
+        return !first.isEmpty()
+            && server.getCommands().getDispatcher().getRoot().getChild(first) != null;
+    }
+
+    /**
+     * Executes a command string (with or without a leading '/') from the server's op-level source.
+     */
+    private static void executeCommand(String text, MinecraftServer server) {
+        String cmd = text.startsWith("/") ? text.substring(1) : text;
         try {
             CommandSourceStack source = server.createCommandSourceStack().withSuppressedOutput();
-            server.getCommands().performPrefixedCommand(source, commandWithSlash);
+            server.getCommands().getDispatcher().execute(cmd, source);
         } catch (Exception e) {
-            Battleevents.LOGGER.error("[BattleEvents] Failed to execute message command: {}", commandWithSlash, e);
+            Battleevents.LOGGER.error("[BattleEvents] Failed to execute message command: {}", text, e);
         }
     }
 }

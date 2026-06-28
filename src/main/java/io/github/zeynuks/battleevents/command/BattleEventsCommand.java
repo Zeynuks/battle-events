@@ -5,6 +5,7 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import io.github.zeynuks.battleevents.Battleevents;
+import io.github.zeynuks.battleevents.event.ContainerEntry;
 import io.github.zeynuks.battleevents.event.EventDefinition;
 import io.github.zeynuks.battleevents.event.EventInstance;
 import io.github.zeynuks.battleevents.event.EventStatus;
@@ -19,10 +20,14 @@ import io.github.zeynuks.battleevents.structure.StructurePlacer;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Vec3i;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.block.Mirror;
+import net.minecraft.world.level.block.Rotation;
 import java.util.Collection;
 import java.util.List;
 
@@ -83,6 +88,10 @@ public class BattleEventsCommand {
 
                 .then(Commands.literal("list")
                     .executes(BattleEventsCommand::cmdList))
+
+                .then(Commands.literal("init")
+                    .then(Commands.argument("name", StringArgumentType.greedyString())
+                        .executes(BattleEventsCommand::cmdInit)))
         );
     }
 
@@ -119,7 +128,8 @@ public class BattleEventsCommand {
                     .map(c -> new OpenEditorPayload.ContainerInfo(
                         c.relPos.getX(), c.relPos.getY(), c.relPos.getZ(),
                         c.blockType,
-                        c.customMessage != null ? c.customMessage : ""))
+                        c.customMessage != null ? c.customMessage : "",
+                        c.ignored))
                     .toList();
 
                 ServerPlayNetworking.send(player, new OpenEditorPayload(
@@ -347,7 +357,8 @@ public class BattleEventsCommand {
             .map(c -> new OpenEditorPayload.ContainerInfo(
                 c.relPos.getX(), c.relPos.getY(), c.relPos.getZ(),
                 c.blockType,
-                c.customMessage != null ? c.customMessage : ""))
+                c.customMessage != null ? c.customMessage : "",
+                c.ignored))
             .toList();
 
         final int fox = ox, foy = oy, foz = oz;
@@ -405,6 +416,80 @@ public class BattleEventsCommand {
         }
         String msg = sb.toString().stripTrailing();
         ctx.getSource().sendSuccess(() -> Component.literal(msg), false);
+        return 1;
+    }
+
+    private static int cmdInit(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        String name            = StringArgumentType.getString(ctx, "name");
+        ServerPlayer player    = ctx.getSource().getPlayerOrException();
+        MinecraftServer server = ctx.getSource().getServer();
+
+        SelectionManager.startSelectionMode(player, sel -> {
+            try {
+                ServerLevel selLevel = server.getLevel(sel.dimension());
+                if (selLevel == null) {
+                    player.sendSystemMessage(Component.literal("§c[BattleEvents] Dimension not available."));
+                    return;
+                }
+
+                BlockPos minPos = new BlockPos(
+                    Math.min(sel.pos1().getX(), sel.pos2().getX()),
+                    Math.min(sel.pos1().getY(), sel.pos2().getY()),
+                    Math.min(sel.pos1().getZ(), sel.pos2().getZ())
+                );
+                BlockPos maxPos = new BlockPos(
+                    Math.max(sel.pos1().getX(), sel.pos2().getX()),
+                    Math.max(sel.pos1().getY(), sel.pos2().getY()),
+                    Math.max(sel.pos1().getZ(), sel.pos2().getZ())
+                );
+                Vec3i size = new Vec3i(
+                    maxPos.getX() - minPos.getX() + 1,
+                    maxPos.getY() - minPos.getY() + 1,
+                    maxPos.getZ() - minPos.getZ() + 1
+                );
+
+                // Scan only non-empty containers; skip RIGHT halves of double chests
+                List<ContainerEntry> containers =
+                    StructureCapture.scanContainers(selLevel, minPos, maxPos);
+
+                String id = Battleevents.EVENT_REGISTRY.generateDefinitionId(name);
+                EventDefinition def = new EventDefinition(id, name, size, containers);
+                Battleevents.EVENT_REGISTRY.saveDefinition(def);
+
+                // Create an instance pointing at the existing structure, ready for /bt start
+                String instId = Battleevents.EVENT_REGISTRY.generateInstanceId(id);
+                EventInstance inst = new EventInstance(
+                    instId, id, sel.dimension(), minPos, Rotation.NONE, Mirror.NONE);
+                inst.status = EventStatus.BUILT;
+                Battleevents.EVENT_REGISTRY.saveInstance(inst);
+
+                // Open editor GUI so the operator can set messages / flags
+                List<OpenEditorPayload.ContainerInfo> containerInfos = containers.stream()
+                    .map(c -> new OpenEditorPayload.ContainerInfo(
+                        c.relPos.getX(), c.relPos.getY(), c.relPos.getZ(),
+                        c.blockType,
+                        c.customMessage != null ? c.customMessage : "",
+                        c.ignored))
+                    .toList();
+
+                ServerPlayNetworking.send(player, new OpenEditorPayload(
+                    id, name, "", "", "",
+                    minPos.getX(), minPos.getY(), minPos.getZ(),
+                    sel.dimension().identifier().toString(),
+                    containerInfos,
+                    false, false, true, 100
+                ));
+
+                player.sendSystemMessage(Component.literal(
+                    "§a[BattleEvents] §e#" + id + " '" + name + "' §ainit'd with §e"
+                    + containers.size() + " §acontainers. Instance §e" + instId
+                    + " §ais BUILT — use §e/bt start " + instId + " §ato begin."));
+            } catch (Exception e) {
+                Battleevents.LOGGER.error("[BattleEvents] /bt init failed for name='{}'", name, e);
+                player.sendSystemMessage(Component.literal(
+                    "§c[BattleEvents] Init failed: " + e.getClass().getSimpleName() + ": " + e.getMessage()));
+            }
+        });
         return 1;
     }
 }

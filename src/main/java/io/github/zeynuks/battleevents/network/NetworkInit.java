@@ -46,13 +46,13 @@ public final class NetworkInit {
             context.server().execute(() -> {
                 if (!Commands.hasPermission(Commands.LEVEL_GAMEMASTERS).test(player.createCommandSourceStack())) return;
                 // Replace @a / @p with @s so only this player receives the preview
-                String cmd = payload.resolvedCommand()
+                String raw = payload.resolvedCommand()
                     .replace("@a", "@s")
                     .replace("@p", "@s");
+                String cmd = raw.startsWith("/") ? raw.substring(1) : raw;
                 try {
-                    // performPrefixedCommand strips the leading '/' and runs as the given source
-                    context.server().getCommands().performPrefixedCommand(
-                        player.createCommandSourceStack().withSuppressedOutput(), cmd);
+                    context.server().getCommands().getDispatcher().execute(
+                        cmd, player.createCommandSourceStack().withSuppressedOutput());
                 } catch (Exception e) {
                     player.sendSystemMessage(Component.literal(
                         "§c[Preview] Command error: " + e.getMessage()));
@@ -194,9 +194,11 @@ public final class NetworkInit {
             def.deathDropPercent  = payload.deathDropPercent();
             var containers = def.containers;
             var messages   = payload.containerMessages();
+            var ignored    = payload.ignoredContainers();
             for (int i = 0; i < containers.size() && i < messages.size(); i++) {
                 String m = messages.get(i);
                 containers.get(i).customMessage = m.isBlank() ? null : m;
+                containers.get(i).ignored = i < ignored.size() && Boolean.TRUE.equals(ignored.get(i));
             }
             Battleevents.EVENT_REGISTRY.saveDefinition(def);
             player.sendSystemMessage(Component.literal(

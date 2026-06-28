@@ -16,6 +16,7 @@ public record SaveEditorPayload(
         String defDefaultMessage,
         String completionMessage,
         List<String> containerMessages,
+        List<Boolean> ignoredContainers,
         boolean allowBlockEdit,
         boolean allowExplosions,
         boolean allowPvp,
@@ -37,13 +38,15 @@ public record SaveEditorPayload(
             int count               = buf.readVarInt();
             List<String> msgs       = new ArrayList<>(count);
             for (int i = 0; i < count; i++) msgs.add(buf.readUtf());
+            List<Boolean> ignored   = new ArrayList<>(count);
+            for (int i = 0; i < count; i++) ignored.add(buf.readBoolean());
             boolean allowBlockEdit  = buf.readBoolean();
             boolean allowExplosions = buf.readBoolean();
             boolean allowPvp        = buf.readBoolean();
             int deathDropPercent    = buf.readVarInt();
             boolean returnToList    = buf.readBoolean();
             return new SaveEditorPayload(defId, defName, startMsg, defaultMsg, completionMsg, msgs,
-                allowBlockEdit, allowExplosions, allowPvp, deathDropPercent, returnToList);
+                ignored, allowBlockEdit, allowExplosions, allowPvp, deathDropPercent, returnToList);
         }
 
         @Override
@@ -55,6 +58,10 @@ public record SaveEditorPayload(
             buf.writeUtf(p.completionMessage()    != null ? p.completionMessage()    : "");
             buf.writeVarInt(p.containerMessages().size());
             for (String m : p.containerMessages()) buf.writeUtf(m != null ? m : "");
+            List<Boolean> ignored = p.ignoredContainers();
+            for (int i = 0; i < p.containerMessages().size(); i++) {
+                buf.writeBoolean(i < ignored.size() && Boolean.TRUE.equals(ignored.get(i)));
+            }
             buf.writeBoolean(p.allowBlockEdit());
             buf.writeBoolean(p.allowExplosions());
             buf.writeBoolean(p.allowPvp());

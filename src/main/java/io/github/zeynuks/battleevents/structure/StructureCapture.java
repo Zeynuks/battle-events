@@ -10,7 +10,10 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Container;
+import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 
 import java.util.ArrayList;
@@ -46,7 +49,7 @@ public class StructureCapture {
         return new CaptureResult(minPos, size, containers, nbt);
     }
 
-    private static List<ContainerEntry> scanContainers(ServerLevel level, BlockPos min, BlockPos max) {
+    public static List<ContainerEntry> scanContainers(ServerLevel level, BlockPos min, BlockPos max) {
         List<ContainerEntry> result = new ArrayList<>();
 
         // Explicit triple loop to avoid any potential MutableBlockPos reuse from betweenClosed.
@@ -54,15 +57,29 @@ public class StructureCapture {
             for (int y = min.getY(); y <= max.getY(); y++) {
                 for (int z = min.getZ(); z <= max.getZ(); z++) {
                     BlockPos pos = new BlockPos(x, y, z);
+                    BlockState state = level.getBlockState(pos);
                     BlockEntity be = level.getBlockEntity(pos);
                     if (be == null) continue;
 
                     Battleevents.LOGGER.info("[BattleEvents] scan pos={} be={}", pos,
                             be.getClass().getSimpleName());
 
-                    if (!(be instanceof Container)) continue;
+                    if (!(be instanceof Container container)) continue;
 
-                    Identifier blockId = BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock());
+                    // Skip the RIGHT half of double chests — the LEFT half represents both
+                    if (state.getBlock() instanceof ChestBlock
+                            && state.getValue(ChestBlock.TYPE) == ChestType.RIGHT) {
+                        continue;
+                    }
+
+                    // Skip completely empty containers — no items means not an event container
+                    boolean hasItems = false;
+                    for (int slot = 0; slot < container.getContainerSize(); slot++) {
+                        if (!container.getItem(slot).isEmpty()) { hasItems = true; break; }
+                    }
+                    if (!hasItems) continue;
+
+                    Identifier blockId = BuiltInRegistries.BLOCK.getKey(state.getBlock());
                     String blockType = blockId != null ? blockId.toString() : "unknown";
                     BlockPos relPos = new BlockPos(x - min.getX(), y - min.getY(), z - min.getZ());
                     result.add(new ContainerEntry(relPos, blockType, null));

@@ -3,6 +3,7 @@ package io.github.zeynuks.battleevents.client;
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.zeynuks.battleevents.client.gui.EventEditorScreen;
 import io.github.zeynuks.battleevents.client.gui.EventListScreen;
+import io.github.zeynuks.battleevents.client.highlight.ContainerHighlight;
 import io.github.zeynuks.battleevents.client.preview.GhostRenderer;
 import io.github.zeynuks.battleevents.client.preview.PreviewSession;
 import io.github.zeynuks.battleevents.client.selection.SelectionRenderer;
@@ -114,6 +115,7 @@ public class BattleeventsClient implements ClientModInitializer {
 
     GhostRenderer.register();
     SelectionRenderer.register();
+    ContainerHighlight.register();
 
     // ── Selection payload: pos1 set or cleared by server ─────────────
     ClientPlayNetworking.registerGlobalReceiver(SelectionPos1Payload.ID, (payload, context) ->
@@ -125,6 +127,7 @@ public class BattleeventsClient implements ClientModInitializer {
     ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
       SelectionSession.pos1 = null;
       SelectionSession.airDepth = 10;
+      ContainerHighlight.highlighted = null;
     });
 
     // ── LMB in air → pos1 ─────────────────────────────────────────────

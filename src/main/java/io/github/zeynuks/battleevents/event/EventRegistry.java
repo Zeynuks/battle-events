@@ -42,11 +42,15 @@ public class EventRegistry {
         Vec3i    toVec3i()    { return new Vec3i(x, y, z); }
     }
 
-    private record ContainerEntryDto(PosDto relPos, String blockType, String customMessage) {
+    private record ContainerEntryDto(PosDto relPos, String blockType, String customMessage, boolean ignored) {
         static ContainerEntryDto of(ContainerEntry e) {
-            return new ContainerEntryDto(PosDto.of(e.relPos), e.blockType, e.customMessage);
+            return new ContainerEntryDto(PosDto.of(e.relPos), e.blockType, e.customMessage, e.ignored);
         }
-        ContainerEntry toEntry() { return new ContainerEntry(relPos.toBlockPos(), blockType, customMessage); }
+        ContainerEntry toEntry() {
+            ContainerEntry entry = new ContainerEntry(relPos.toBlockPos(), blockType, customMessage);
+            entry.ignored = ignored;
+            return entry;
+        }
     }
 
     private record EventDefinitionDto(
