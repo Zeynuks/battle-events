@@ -1,6 +1,7 @@
 package io.github.zeynuks.battleevents.network;
 
 import io.github.zeynuks.battleevents.Battleevents;
+import io.github.zeynuks.battleevents.command.BattleEventsCommand;
 import io.github.zeynuks.battleevents.event.ContainerEntry;
 import io.github.zeynuks.battleevents.event.EventDefinition;
 import io.github.zeynuks.battleevents.event.EventInstance;
@@ -40,6 +41,7 @@ public final class NetworkInit {
         PayloadTypeRegistry.playS2C().register(OpenInstanceEditorPayload.ID, OpenInstanceEditorPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(SaveInstanceEditorPayload.ID, SaveInstanceEditorPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(ClearHighlightPayload.ID, ClearHighlightPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(ForceStartPayload.ID, ForceStartPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(MovePreviewPayload.ID, MovePreviewPayload.CODEC);
     }
 
@@ -124,7 +126,7 @@ public final class NetworkInit {
                     player.sendSystemMessage(Component.literal("§c[BattleEvents] No permission."));
                     return;
                 }
-                ServerPlayNetworking.send(player, buildInstanceListPayload());
+                ServerPlayNetworking.send(player, buildInstanceListPayload(context.server()));
             });
         });
 
@@ -175,6 +177,15 @@ public final class NetworkInit {
                     player.sendSystemMessage(Component.literal(
                         "§a[BattleEvents] Instance §e" + payload.instanceId() + " §asaved."));
                 });
+            });
+        });
+
+        ServerPlayNetworking.registerGlobalReceiver(ForceStartPayload.ID, (payload, context) -> {
+            ServerPlayer player = context.player();
+            context.server().execute(() -> {
+                if (!Commands.hasPermission(Commands.LEVEL_GAMEMASTERS).test(player.createCommandSourceStack())) return;
+                BattleEventsCommand.cancelPending(payload.instanceId());
+                BattleEventsCommand.executeStart(context.server(), payload.instanceId());
             });
         });
 
@@ -234,7 +245,7 @@ public final class NetworkInit {
         };
     }
 
-    public static InstanceListPayload buildInstanceListPayload() {
+    public static InstanceListPayload buildInstanceListPayload(net.minecraft.server.MinecraftServer server) {
         return new InstanceListPayload(
             Battleevents.EVENT_REGISTRY.getAllInstances().stream()
                 .sorted((a, b) -> {
@@ -248,12 +259,13 @@ public final class NetworkInit {
                     int looted = def != null ? (int) def.containers.stream()
                         .filter(c -> !c.ignored && inst.lootedContainers.contains(LootTracker.containerWorldPos(inst, c)))
                         .count() : 0;
+                    long pending = BattleEventsCommand.pendingTicksFor(inst.instanceId, server);
                     return new InstanceListPayload.InstEntry(
                         inst.instanceId, inst.defId, defName,
                         inst.status.name(),
                         inst.dimension.identifier().toString(),
                         inst.origin.getX(), inst.origin.getY(), inst.origin.getZ(),
-                        total, looted
+                        total, looted, (int) pending
                     );
                 })
                 .toList()

@@ -316,6 +316,18 @@ public class BattleEventsCommand {
         }
     }
 
+    /** Returns remaining ticks until scheduled start, or -1 if not pending. */
+    public static long pendingTicksFor(String instanceId, MinecraftServer server) {
+        Long at = PENDING_STARTS.get(instanceId);
+        if (at == null) return -1L;
+        return Math.max(0L, at - server.getTickCount());
+    }
+
+    /** Removes instanceId from the pending-starts queue (used by force-start). */
+    public static void cancelPending(String instanceId) {
+        PENDING_STARTS.remove(instanceId);
+    }
+
     /** Tick hook — called from Battleevents via ServerTickEvents. */
     public static void tickScheduler(MinecraftServer server) {
         if (PENDING_STARTS.isEmpty()) return;

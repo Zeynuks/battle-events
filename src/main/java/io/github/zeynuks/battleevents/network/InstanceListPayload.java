@@ -15,7 +15,8 @@ public record InstanceListPayload(List<InstEntry> instances) implements CustomPa
         String instanceId, String defId, String defName,
         String status, String dim,
         int ox, int oy, int oz,
-        int containerCount, int lootedCount
+        int containerCount, int lootedCount,
+        int pendingTicks  // -1 if not scheduled; >= 0 = ticks remaining until auto-start
     ) {}
 
     public static final Type<InstanceListPayload> ID =
@@ -33,6 +34,7 @@ public record InstanceListPayload(List<InstEntry> instances) implements CustomPa
                 buf.writeVarInt(e.ox()); buf.writeVarInt(e.oy()); buf.writeVarInt(e.oz());
                 buf.writeVarInt(e.containerCount());
                 buf.writeVarInt(e.lootedCount());
+                buf.writeVarInt(e.pendingTicks());
             }
         },
         buf -> {
@@ -43,7 +45,7 @@ public record InstanceListPayload(List<InstEntry> instances) implements CustomPa
                     buf.readUtf(), buf.readUtf(), buf.readUtf(),
                     buf.readUtf(), buf.readUtf(),
                     buf.readVarInt(), buf.readVarInt(), buf.readVarInt(),
-                    buf.readVarInt(), buf.readVarInt()
+                    buf.readVarInt(), buf.readVarInt(), buf.readVarInt()
                 ));
             }
             return new InstanceListPayload(list);

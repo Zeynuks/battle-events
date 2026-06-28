@@ -1,6 +1,7 @@
 package io.github.zeynuks.battleevents.client.gui;
 
 import io.github.zeynuks.battleevents.client.BattleeventsClient;
+import io.github.zeynuks.battleevents.network.ForceStartPayload;
 import io.github.zeynuks.battleevents.network.InstanceListPayload;
 import io.github.zeynuks.battleevents.network.RequestInstanceEditorPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -15,11 +16,12 @@ import java.util.List;
 
 public class InstanceListScreen extends Screen {
 
-    private static final int PER_PAGE  = 5;
-    private static final int CARD_H    = 30;
-    private static final int LIST_TOP  = 28;
-    private static final int HALF_W    = 200;
-    private static final int BTN_EDIT_W = 46;
+    private static final int PER_PAGE    = 5;
+    private static final int CARD_H      = 30;
+    private static final int LIST_TOP    = 28;
+    private static final int HALF_W      = 200;
+    private static final int BTN_EDIT_W  = 46;
+    private static final int BTN_NOW_W   = 46;
 
     private final List<InstanceListPayload.InstEntry> entries;
     private int page = 0;
@@ -66,18 +68,29 @@ public class InstanceListScreen extends Screen {
                     + " " + statusCol + "[" + e.status() + "§r" + statusCol + "]"),
                 this.font));
 
-            // Line 2: location + loot progress
+            // Line 2: location + loot + optional countdown
             String dimShort = e.dim().contains(":") ? e.dim().substring(e.dim().indexOf(':') + 1) : e.dim();
             String loot = e.containerCount() > 0
                 ? " | " + e.lootedCount() + "/" + e.containerCount() + " looted"
                 : "";
+            String countdown = e.pendingTicks() >= 0
+                ? " | §e⏱ " + formatCountdown(e.pendingTicks())
+                : "";
             addRenderableWidget(new StringWidget(
                 cx - HALF_W, cardY + 14, HALF_W + 90, 10,
                 Component.literal("§7@ " + e.ox() + ", " + e.oy() + ", " + e.oz()
-                    + " (" + dimShort + ")" + loot),
+                    + " (" + dimShort + ")" + loot + countdown),
                 this.font));
 
             String instId = e.instanceId();
+            boolean hasPending = e.pendingTicks() >= 0;
+
+            if (hasPending) {
+                addRenderableWidget(Button.builder(Component.literal("§a▶ Now"), btn -> {
+                    ClientPlayNetworking.send(new ForceStartPayload(instId));
+                    onClose();
+                }).pos(cx + HALF_W - BTN_EDIT_W - BTN_NOW_W - 4, cardY).size(BTN_NOW_W, 20).build());
+            }
             addRenderableWidget(Button.builder(Component.literal("Edit"), btn -> {
                 BattleeventsClient.pendingInstancesReturn = new InstanceListPayload(List.copyOf(entries));
                 ClientPlayNetworking.send(new RequestInstanceEditorPayload(instId));
@@ -121,4 +134,13 @@ public class InstanceListScreen extends Screen {
 
     @Override
     public boolean isPauseScreen() { return false; }
+
+    private static String formatCountdown(int ticks) {
+        int totalSec = ticks / 20;
+        int min = totalSec / 60;
+        int sec = totalSec % 60;
+        if (min > 0 && sec > 0) return min + " мин " + sec + " сек";
+        if (min > 0)            return min + " мин";
+        return sec + " сек";
+    }
 }
