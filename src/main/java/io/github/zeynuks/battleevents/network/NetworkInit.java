@@ -39,6 +39,7 @@ public final class NetworkInit {
         PayloadTypeRegistry.playC2S().register(RequestInstanceEditorPayload.ID, RequestInstanceEditorPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(OpenInstanceEditorPayload.ID, OpenInstanceEditorPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(SaveInstanceEditorPayload.ID, SaveInstanceEditorPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(ClearHighlightPayload.ID, ClearHighlightPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(MovePreviewPayload.ID, MovePreviewPayload.CODEC);
     }
 

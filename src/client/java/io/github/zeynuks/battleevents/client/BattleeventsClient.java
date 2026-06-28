@@ -10,6 +10,7 @@ import io.github.zeynuks.battleevents.client.preview.GhostRenderer;
 import io.github.zeynuks.battleevents.client.preview.PreviewSession;
 import io.github.zeynuks.battleevents.client.selection.SelectionRenderer;
 import io.github.zeynuks.battleevents.client.selection.SelectionSession;
+import io.github.zeynuks.battleevents.network.ClearHighlightPayload;
 import io.github.zeynuks.battleevents.network.EventListPayload;
 import io.github.zeynuks.battleevents.network.InstanceListPayload;
 import io.github.zeynuks.battleevents.network.MovePreviewPayload;
@@ -31,6 +32,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.event.client.player.ClientPreAttackCallback;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.Block;
@@ -89,12 +91,14 @@ public class BattleeventsClient implements ClientModInitializer {
   public void onInitializeClient() {
     ClientTickEvents.END_CLIENT_TICK.register(client -> {
       while (KEY_OPEN_LIST.consumeClick()) {
-        if (client.player != null && client.getConnection() != null) {
+        if (client.player != null && client.getConnection() != null
+            && Commands.LEVEL_GAMEMASTERS.check(client.player.permissions())) {
           ClientPlayNetworking.send(new RequestListPayload());
         }
       }
       while (KEY_OPEN_INSTANCES.consumeClick()) {
-        if (client.player != null && client.getConnection() != null) {
+        if (client.player != null && client.getConnection() != null
+            && Commands.LEVEL_GAMEMASTERS.check(client.player.permissions())) {
           ClientPlayNetworking.send(new RequestInstancesPayload());
         }
       }
@@ -119,6 +123,9 @@ public class BattleeventsClient implements ClientModInitializer {
       context.client().execute(() ->
           context.client().setScreen(new InstanceEditorScreen(payload, back)));
     });
+
+    ClientPlayNetworking.registerGlobalReceiver(ClearHighlightPayload.ID, (payload, context) ->
+        context.client().execute(() -> ContainerHighlight.highlighted = null));
 
     ClientPlayNetworking.registerGlobalReceiver(StartPreviewPayload.ID, (payload, context) -> {
       context.client().execute(() -> {

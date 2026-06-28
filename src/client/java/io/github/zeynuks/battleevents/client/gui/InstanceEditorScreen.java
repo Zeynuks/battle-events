@@ -168,18 +168,19 @@ public class InstanceEditorScreen extends Screen {
                 cx - FIELD_HALF_W, rowY + 4, FIELD_HALF_W * 2 - FIND_BTN_W - 4, 10,
                 Component.literal(label), this.font));
 
-            BlockPos pos = new BlockPos(ci.wx(), ci.wy(), ci.wz());
-            boolean highlighted = pos.equals(ContainerHighlight.highlighted);
-            addRenderableWidget(Button.builder(findLabel(highlighted), btn -> {
-                if (pos.equals(ContainerHighlight.highlighted)) {
-                    ContainerHighlight.highlighted = null;
-                    btn.setMessage(findLabel(false));
-                } else {
-                    ContainerHighlight.highlighted = pos;
-                    ClientPlayNetworking.send(new FindContainerPayload(ci.wx(), ci.wy(), ci.wz()));
-                    btn.setMessage(findLabel(true));
-                }
-            }).pos(cx + FIELD_HALF_W - FIND_BTN_W, rowY).size(FIND_BTN_W, 20).build());
+            if (!data.status().equals("ACTIVE")) {
+                BlockPos pos = new BlockPos(ci.wx(), ci.wy(), ci.wz());
+                boolean highlighted = pos.equals(ContainerHighlight.highlighted);
+                addRenderableWidget(Button.builder(findLabel(highlighted), btn -> {
+                    if (pos.equals(ContainerHighlight.highlighted)) {
+                        ContainerHighlight.highlighted = null;
+                    } else {
+                        ContainerHighlight.highlighted = pos;
+                        ClientPlayNetworking.send(new FindContainerPayload(ci.wx(), ci.wy(), ci.wz()));
+                    }
+                    buildWidgets();
+                }).pos(cx + FIELD_HALF_W - FIND_BTN_W, rowY).size(FIND_BTN_W, 20).build());
+            }
         }
     }
 
@@ -218,7 +219,6 @@ public class InstanceEditorScreen extends Screen {
 
     @Override
     public void removed() {
-        ContainerHighlight.highlighted = null;
         super.removed();
     }
 

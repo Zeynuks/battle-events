@@ -9,6 +9,7 @@ import io.github.zeynuks.battleevents.event.ContainerEntry;
 import io.github.zeynuks.battleevents.event.EventDefinition;
 import io.github.zeynuks.battleevents.event.EventInstance;
 import io.github.zeynuks.battleevents.event.EventStatus;
+import io.github.zeynuks.battleevents.network.ClearHighlightPayload;
 import io.github.zeynuks.battleevents.network.EventListPayload;
 import io.github.zeynuks.battleevents.network.NetworkInit;
 import io.github.zeynuks.battleevents.network.OpenEditorPayload;
@@ -268,6 +269,11 @@ public class BattleEventsCommand {
 
         inst.status = EventStatus.ACTIVE;
         Battleevents.EVENT_REGISTRY.saveInstance(inst);
+
+        // Clear container highlights on all clients — highlights are only for setup/BUILT stage
+        MinecraftServer startServer = ctx.getSource().getServer();
+        ClearHighlightPayload clearPkt = new ClearHighlightPayload();
+        startServer.getPlayerList().getPlayers().forEach(p -> ServerPlayNetworking.send(p, clearPkt));
 
         EventDefinition def = Battleevents.EVENT_REGISTRY.getDefinition(inst.defId).orElse(null);
         String defName = def != null ? def.name : inst.defId;

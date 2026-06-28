@@ -369,7 +369,6 @@ public class EventEditorScreen extends Screen {
 
   @Override
   public void removed() {
-    ContainerHighlight.highlighted = null;
     super.removed();
   }
 
