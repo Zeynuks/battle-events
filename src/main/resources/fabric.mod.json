@@ -18,6 +18,9 @@
     ],
     "main": [
       "io.github.zeynuks.battleevents.Battleevents"
+    ],
+    "modmenu": [
+      "io.github.zeynuks.battleevents.client.BattleEventsModMenuIntegration"
     ]
   },
   "mixins": [
