@@ -31,6 +31,9 @@ public final class InteractionGuard {
     private static final Component BLOCKED_MSG =
         Component.translatable("battleevents.guard.interaction_blocked");
 
+    private static final Component BLOCK_EDIT_BLOCKED_MSG =
+        Component.translatable("battleevents.guard.block_edit_blocked");
+
     private static final Component PVP_BLOCKED_MSG =
         Component.translatable("battleevents.guard.pvp_blocked");
 
@@ -60,7 +63,7 @@ public final class InteractionGuard {
                 if (inst != null) {
                     EventDefinition def = Battleevents.EVENT_REGISTRY.getDefinition(inst.defId).orElse(null);
                     if (def != null && !inst.effectiveAllowBlockEdit(def)) {
-                        player.displayClientMessage(BLOCKED_MSG, true);
+                        player.displayClientMessage(BLOCK_EDIT_BLOCKED_MSG, true);
                         return InteractionResult.FAIL;
                     }
                 }
@@ -104,7 +107,7 @@ public final class InteractionGuard {
             if (inst != null) {
                 EventDefinition def = Battleevents.EVENT_REGISTRY.getDefinition(inst.defId).orElse(null);
                 if (def != null && !inst.effectiveAllowBlockEdit(def)) {
-                    player.displayClientMessage(BLOCKED_MSG, true);
+                    player.displayClientMessage(BLOCK_EDIT_BLOCKED_MSG, true);
                     return false;
                 }
             }

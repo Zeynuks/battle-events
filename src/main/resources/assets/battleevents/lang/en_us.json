@@ -3,6 +3,7 @@
 
   "battleevents.guard.barrier": "You cannot enter this area — the event has not started yet.",
   "battleevents.guard.interaction_blocked": "This area is protected — the event has not started yet.",
+  "battleevents.guard.block_edit_blocked": "Breaking and placing blocks is not allowed during this event.",
 
   "battleevents.guard.pvp_blocked": "PvP is disabled in this event area.",
 

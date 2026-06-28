@@ -3,6 +3,7 @@
 
   "battleevents.guard.barrier": "Вы не можете войти в эту зону — событие ещё не началось.",
   "battleevents.guard.interaction_blocked": "Эта зона защищена — событие ещё не началось.",
+  "battleevents.guard.block_edit_blocked": "Ломать и ставить блоки во время события запрещено.",
 
   "battleevents.guard.pvp_blocked": "PvP отключён в зоне этого события.",
 
