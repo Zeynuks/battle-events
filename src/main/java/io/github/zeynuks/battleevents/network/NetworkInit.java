@@ -1,8 +1,11 @@
 package io.github.zeynuks.battleevents.network;
 
 import io.github.zeynuks.battleevents.Battleevents;
+import io.github.zeynuks.battleevents.event.ContainerEntry;
 import io.github.zeynuks.battleevents.event.EventDefinition;
+import io.github.zeynuks.battleevents.event.EventInstance;
 import io.github.zeynuks.battleevents.preview.ServerPreviewManager;
+import io.github.zeynuks.battleevents.runtime.LootTracker;
 import io.github.zeynuks.battleevents.selection.SelectionManager;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -31,6 +34,11 @@ public final class NetworkInit {
         PayloadTypeRegistry.playC2S().register(DeleteEventPayload.ID, DeleteEventPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(PreviewMessagePayload.ID, PreviewMessagePayload.CODEC);
         PayloadTypeRegistry.playC2S().register(RequestListPayload.ID, RequestListPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(RequestInstancesPayload.ID, RequestInstancesPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(InstanceListPayload.ID, InstanceListPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(RequestInstanceEditorPayload.ID, RequestInstanceEditorPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(OpenInstanceEditorPayload.ID, OpenInstanceEditorPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(SaveInstanceEditorPayload.ID, SaveInstanceEditorPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(MovePreviewPayload.ID, MovePreviewPayload.CODEC);
     }
 
@@ -108,6 +116,67 @@ public final class NetworkInit {
             context.server().execute(() -> handleFind(payload, player));
         });
 
+        ServerPlayNetworking.registerGlobalReceiver(RequestInstancesPayload.ID, (payload, context) -> {
+            ServerPlayer player = context.player();
+            context.server().execute(() -> {
+                if (!Commands.hasPermission(Commands.LEVEL_GAMEMASTERS).test(player.createCommandSourceStack())) {
+                    player.sendSystemMessage(Component.literal("§c[BattleEvents] No permission."));
+                    return;
+                }
+                ServerPlayNetworking.send(player, buildInstanceListPayload());
+            });
+        });
+
+        ServerPlayNetworking.registerGlobalReceiver(RequestInstanceEditorPayload.ID, (payload, context) -> {
+            ServerPlayer player = context.player();
+            context.server().execute(() -> {
+                if (!Commands.hasPermission(Commands.LEVEL_GAMEMASTERS).test(player.createCommandSourceStack())) return;
+                EventInstance inst = Battleevents.EVENT_REGISTRY.getInstance(payload.instanceId()).orElse(null);
+                if (inst == null) {
+                    player.sendSystemMessage(Component.literal("§c[BattleEvents] Unknown instance: " + payload.instanceId()));
+                    return;
+                }
+                EventDefinition def = Battleevents.EVENT_REGISTRY.getDefinition(inst.defId).orElse(null);
+                if (def == null) return;
+                java.util.List<OpenInstanceEditorPayload.ContainerInfo> infos = def.containers.stream()
+                    .map(c -> {
+                        BlockPos wp = LootTracker.containerWorldPos(inst, c);
+                        return new OpenInstanceEditorPayload.ContainerInfo(
+                            wp.getX(), wp.getY(), wp.getZ(),
+                            c.blockType,
+                            inst.lootedContainers.contains(wp),
+                            c.ignored
+                        );
+                    }).toList();
+                ServerPlayNetworking.send(player, new OpenInstanceEditorPayload(
+                    inst.instanceId, inst.defId, def.name, inst.status.name(),
+                    inst.origin.getX(), inst.origin.getY(), inst.origin.getZ(),
+                    inst.dimension.identifier().toString(),
+                    infos,
+                    inst.effectiveAllowBlockEdit(def),
+                    inst.effectiveAllowExplosions(def),
+                    inst.effectiveAllowPvp(def),
+                    inst.effectiveDeathDropPercent(def)
+                ));
+            });
+        });
+
+        ServerPlayNetworking.registerGlobalReceiver(SaveInstanceEditorPayload.ID, (payload, context) -> {
+            ServerPlayer player = context.player();
+            context.server().execute(() -> {
+                if (!Commands.hasPermission(Commands.LEVEL_GAMEMASTERS).test(player.createCommandSourceStack())) return;
+                Battleevents.EVENT_REGISTRY.getInstance(payload.instanceId()).ifPresent(inst -> {
+                    inst.allowBlockEdit    = payload.allowBlockEdit();
+                    inst.allowExplosions   = payload.allowExplosions();
+                    inst.allowPvp          = payload.allowPvp();
+                    inst.deathDropPercent  = payload.deathDropPercent();
+                    Battleevents.EVENT_REGISTRY.saveInstance(inst);
+                    player.sendSystemMessage(Component.literal(
+                        "§a[BattleEvents] Instance §e" + payload.instanceId() + " §asaved."));
+                });
+            });
+        });
+
         ServerPlayNetworking.registerGlobalReceiver(MovePreviewPayload.ID, (payload, context) -> {
             ServerPlayer player = context.player();
             context.server().execute(() -> {
@@ -161,6 +230,41 @@ public final class NetworkInit {
             case CLOCKWISE_90        -> new double[]{-d / 2.0,  w / 2.0};
             case CLOCKWISE_180       -> new double[]{-w / 2.0, -d / 2.0};
             case COUNTERCLOCKWISE_90 -> new double[]{ d / 2.0, -w / 2.0};
+        };
+    }
+
+    public static InstanceListPayload buildInstanceListPayload() {
+        return new InstanceListPayload(
+            Battleevents.EVENT_REGISTRY.getAllInstances().stream()
+                .sorted((a, b) -> {
+                    int so = statusOrder(a.status.name()) - statusOrder(b.status.name());
+                    return so != 0 ? so : a.instanceId.compareTo(b.instanceId);
+                })
+                .map(inst -> {
+                    EventDefinition def = Battleevents.EVENT_REGISTRY.getDefinition(inst.defId).orElse(null);
+                    String defName = def != null ? def.name : inst.defId;
+                    int total  = def != null ? (int) def.containers.stream().filter(c -> !c.ignored).count() : 0;
+                    int looted = def != null ? (int) def.containers.stream()
+                        .filter(c -> !c.ignored && inst.lootedContainers.contains(LootTracker.containerWorldPos(inst, c)))
+                        .count() : 0;
+                    return new InstanceListPayload.InstEntry(
+                        inst.instanceId, inst.defId, defName,
+                        inst.status.name(),
+                        inst.dimension.identifier().toString(),
+                        inst.origin.getX(), inst.origin.getY(), inst.origin.getZ(),
+                        total, looted
+                    );
+                })
+                .toList()
+        );
+    }
+
+    private static int statusOrder(String status) {
+        return switch (status) {
+            case "ACTIVE"    -> 0;
+            case "BUILT"     -> 1;
+            case "COMPLETED" -> 2;
+            default          -> 3;
         };
     }
 

@@ -3,11 +3,9 @@ package io.github.zeynuks.battleevents.client.gui;
 import io.github.zeynuks.battleevents.client.highlight.ContainerHighlight;
 import io.github.zeynuks.battleevents.network.DeleteEventPayload;
 import io.github.zeynuks.battleevents.network.EventListPayload;
-import io.github.zeynuks.battleevents.network.FindContainerPayload;
 import io.github.zeynuks.battleevents.network.OpenEditorPayload;
 import io.github.zeynuks.battleevents.network.PreviewMessagePayload;
 import io.github.zeynuks.battleevents.network.SaveEditorPayload;
-import net.minecraft.core.BlockPos;
 import java.util.List;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
@@ -26,6 +24,7 @@ public class EventEditorScreen extends Screen {
   private static final int TEST_BTN_W = 44;
   private static final int IGNORE_BTN_W = 52;
   private static final int ROW_H = 38;
+  // Find button removed — container highlighting is in the Instance editor (I key)
 
   private static final int P0_NAME_LBL = 22;
   private static final int P0_NAME_BOX = 32;
@@ -220,9 +219,8 @@ public class EventEditorScreen extends Screen {
   }
 
   private void buildContainerPage(int cx, int containerPage) {
-    // Layout (300px total, right to left): Find(44) | gap(4) | Ignore(52) | gap(4) | Test(44) | gap(4) | EditBox
-    int findX   = cx + FIELD_HALF_W - 44;
-    int ignoreX = findX - IGNORE_BTN_W - 4;
+    // Layout (300px total, right to left): Ignore(52) | gap(4) | Test(44) | gap(4) | EditBox
+    int ignoreX = cx + FIELD_HALF_W - IGNORE_BTN_W;
     int testX   = ignoreX - TEST_BTN_W - 4;
     int boxW    = testX - 4 - (cx - FIELD_HALF_W);
 
@@ -259,28 +257,10 @@ public class EventEditorScreen extends Screen {
           () -> previewMessage(messages[capturedIdx], prettifyBlock(ci.blockType()))));
 
       // Ignore toggle — §a✓ Track (active) / §c✗ Skip (ignored)
-      Button[] ignoreRef = new Button[1];
-      ignoreRef[0] = Button.builder(ignoreLabel(ignored[capturedIdx]), btn -> {
+      addRenderableWidget(Button.builder(ignoreLabel(ignored[capturedIdx]), btn -> {
         ignored[capturedIdx] = !ignored[capturedIdx];
         btn.setMessage(ignoreLabel(ignored[capturedIdx]));
-      }).pos(ignoreX, rowY + 14).size(IGNORE_BTN_W, 20).build();
-      addRenderableWidget(ignoreRef[0]);
-
-      int ax = data.originX() + ci.rx();
-      int ay = data.originY() + ci.ry();
-      int az = data.originZ() + ci.rz();
-      BlockPos containerPos = new BlockPos(ax, ay, az);
-      boolean currentlyHighlighted = containerPos.equals(ContainerHighlight.highlighted);
-      addRenderableWidget(Button.builder(findLabel(currentlyHighlighted), btn -> {
-        if (containerPos.equals(ContainerHighlight.highlighted)) {
-          ContainerHighlight.highlighted = null;
-          btn.setMessage(findLabel(false));
-        } else {
-          ContainerHighlight.highlighted = containerPos;
-          ClientPlayNetworking.send(new FindContainerPayload(ax, ay, az));
-          btn.setMessage(findLabel(true));
-        }
-      }).pos(findX, rowY + 14).size(44, 20).build());
+      }).pos(ignoreX, rowY + 14).size(IGNORE_BTN_W, 20).build());
     }
   }
 
@@ -404,10 +384,6 @@ public class EventEditorScreen extends Screen {
 
   private static Component ignoreLabel(boolean isIgnored) {
     return Component.literal(isIgnored ? "§c✗ Skip" : "§a✓ Track");
-  }
-
-  private static Component findLabel(boolean isHighlighted) {
-    return Component.literal(isHighlighted ? "§7Hide" : "§eFind");
   }
 
   private static String prettifyBlock(String blockType) {

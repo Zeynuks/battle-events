@@ -11,6 +11,7 @@
   "battleevents.event.completed": "Event '%s' has ended — all loot containers have been opened!",
 
   "key.battleevents.open_list": "Open Event List",
+  "key.battleevents.open_instances": "Open Instance List",
   "key.categories.battleevents": "Battle Events",
 
   "battleevents.gui.prev": "◀ Prev",

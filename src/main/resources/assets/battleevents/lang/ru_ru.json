@@ -11,6 +11,7 @@
   "battleevents.event.completed": "Событие «%s» завершено — все контейнеры с лутом открыты!",
 
   "key.battleevents.open_list": "Открыть список событий",
+  "key.battleevents.open_instances": "Открыть список инстансов",
   "key.categories.battleevents": "Battle Events",
 
   "battleevents.gui.prev": "◀ Назад",

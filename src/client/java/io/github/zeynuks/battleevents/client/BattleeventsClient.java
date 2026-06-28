@@ -3,14 +3,19 @@ package io.github.zeynuks.battleevents.client;
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.zeynuks.battleevents.client.gui.EventEditorScreen;
 import io.github.zeynuks.battleevents.client.gui.EventListScreen;
+import io.github.zeynuks.battleevents.client.gui.InstanceEditorScreen;
+import io.github.zeynuks.battleevents.client.gui.InstanceListScreen;
 import io.github.zeynuks.battleevents.client.highlight.ContainerHighlight;
 import io.github.zeynuks.battleevents.client.preview.GhostRenderer;
 import io.github.zeynuks.battleevents.client.preview.PreviewSession;
 import io.github.zeynuks.battleevents.client.selection.SelectionRenderer;
 import io.github.zeynuks.battleevents.client.selection.SelectionSession;
 import io.github.zeynuks.battleevents.network.EventListPayload;
+import io.github.zeynuks.battleevents.network.InstanceListPayload;
 import io.github.zeynuks.battleevents.network.MovePreviewPayload;
 import io.github.zeynuks.battleevents.network.OpenEditorPayload;
+import io.github.zeynuks.battleevents.network.OpenInstanceEditorPayload;
+import io.github.zeynuks.battleevents.network.RequestInstancesPayload;
 import io.github.zeynuks.battleevents.network.RequestListPayload;
 import io.github.zeynuks.battleevents.network.SelectionPos1Payload;
 import io.github.zeynuks.battleevents.network.StartPreviewPayload;
@@ -42,7 +47,8 @@ public class BattleeventsClient implements ClientModInitializer {
    * Set by EventListScreen before sending "bt edit" — consumed once by the OpenEditorPayload
    * receiver.
    */
-  public static EventListPayload pendingListReturn = null;
+  public static EventListPayload    pendingListReturn      = null;
+  public static InstanceListPayload pendingInstancesReturn = null;
 
   // ── Preview keyboard controls ─────────────────────────────────────────────
   // Indices: 0=UP 1=DOWN 2=LEFT 3=RIGHT 4=PLUS(=) 5=MINUS 6=R
@@ -70,12 +76,26 @@ public class BattleeventsClient implements ClientModInitializer {
       )
   );
 
+  public static final KeyMapping KEY_OPEN_INSTANCES = KeyBindingHelper.registerKeyBinding(
+      new KeyMapping(
+          "key.battleevents.open_instances",
+          InputConstants.Type.KEYSYM,
+          GLFW.GLFW_KEY_I,
+          BATTLEEVENTS_CATEGORY
+      )
+  );
+
   @Override
   public void onInitializeClient() {
     ClientTickEvents.END_CLIENT_TICK.register(client -> {
       while (KEY_OPEN_LIST.consumeClick()) {
         if (client.player != null && client.getConnection() != null) {
           ClientPlayNetworking.send(new RequestListPayload());
+        }
+      }
+      while (KEY_OPEN_INSTANCES.consumeClick()) {
+        if (client.player != null && client.getConnection() != null) {
+          ClientPlayNetworking.send(new RequestInstancesPayload());
         }
       }
       tickPreviewKeys(client);
@@ -89,6 +109,16 @@ public class BattleeventsClient implements ClientModInitializer {
 
     ClientPlayNetworking.registerGlobalReceiver(EventListPayload.ID, (payload, context) ->
         context.client().execute(() -> context.client().setScreen(new EventListScreen(payload))));
+
+    ClientPlayNetworking.registerGlobalReceiver(InstanceListPayload.ID, (payload, context) ->
+        context.client().execute(() -> context.client().setScreen(new InstanceListScreen(payload))));
+
+    ClientPlayNetworking.registerGlobalReceiver(OpenInstanceEditorPayload.ID, (payload, context) -> {
+      InstanceListPayload back = pendingInstancesReturn;
+      pendingInstancesReturn = null;
+      context.client().execute(() ->
+          context.client().setScreen(new InstanceEditorScreen(payload, back)));
+    });
 
     ClientPlayNetworking.registerGlobalReceiver(StartPreviewPayload.ID, (payload, context) -> {
       context.client().execute(() -> {
