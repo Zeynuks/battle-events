@@ -291,6 +291,7 @@ public final class NetworkInit {
         Battleevents.EVENT_REGISTRY.getDefinition(payload.defId()).ifPresentOrElse(def -> {
             if (payload.defName() != null && !payload.defName().isBlank()) def.name = payload.defName();
             def.startMessage      = payload.startMessage().isBlank()      ? null : payload.startMessage();
+            def.countdownMessage  = payload.countdownMessage().isBlank()  ? null : payload.countdownMessage();
             def.defaultMessage    = payload.defDefaultMessage().isBlank() ? null : payload.defDefaultMessage();
             def.completionMessage = payload.completionMessage().isBlank() ? null : payload.completionMessage();
             def.allowBlockEdit    = payload.allowBlockEdit();

@@ -10,6 +10,7 @@ import io.github.zeynuks.battleevents.selection.SelectionManager;
 import io.github.zeynuks.battleevents.selection.WandItem;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import io.github.zeynuks.battleevents.runtime.DeathRestoreData;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
@@ -66,6 +67,7 @@ public class Battleevents implements ModInitializer {
 
         NetworkInit.registerPayloads();
         NetworkInit.registerServerHandlers();
+        ServerTickEvents.END_SERVER_TICK.register(BattleEventsCommand::tickScheduler);
         InteractionGuard.register();
         LootTracker.register();
 

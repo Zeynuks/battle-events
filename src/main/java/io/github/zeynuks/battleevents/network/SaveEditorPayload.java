@@ -13,6 +13,7 @@ public record SaveEditorPayload(
         String defId,
         String defName,
         String startMessage,
+        String countdownMessage,
         String defDefaultMessage,
         String completionMessage,
         List<String> containerMessages,
@@ -33,6 +34,7 @@ public record SaveEditorPayload(
             String defId            = buf.readUtf();
             String defName          = buf.readUtf();
             String startMsg         = buf.readUtf();
+            String countdownMsg     = buf.readUtf();
             String defaultMsg       = buf.readUtf();
             String completionMsg    = buf.readUtf();
             int count               = buf.readVarInt();
@@ -45,8 +47,8 @@ public record SaveEditorPayload(
             boolean allowPvp        = buf.readBoolean();
             int deathDropPercent    = buf.readVarInt();
             boolean returnToList    = buf.readBoolean();
-            return new SaveEditorPayload(defId, defName, startMsg, defaultMsg, completionMsg, msgs,
-                ignored, allowBlockEdit, allowExplosions, allowPvp, deathDropPercent, returnToList);
+            return new SaveEditorPayload(defId, defName, startMsg, countdownMsg, defaultMsg, completionMsg,
+                msgs, ignored, allowBlockEdit, allowExplosions, allowPvp, deathDropPercent, returnToList);
         }
 
         @Override
@@ -54,6 +56,7 @@ public record SaveEditorPayload(
             buf.writeUtf(p.defId());
             buf.writeUtf(p.defName()              != null ? p.defName()              : "");
             buf.writeUtf(p.startMessage()         != null ? p.startMessage()         : "");
+            buf.writeUtf(p.countdownMessage()     != null ? p.countdownMessage()     : "");
             buf.writeUtf(p.defDefaultMessage()    != null ? p.defDefaultMessage()    : "");
             buf.writeUtf(p.completionMessage()    != null ? p.completionMessage()    : "");
             buf.writeVarInt(p.containerMessages().size());

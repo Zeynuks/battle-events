@@ -13,6 +13,7 @@ public record OpenEditorPayload(
         String defId,
         String defName,
         String defStartMessage,
+        String defCountdownMessage,
         String defDefaultMessage,
         String defCompletionMessage,
         int originX, int originY, int originZ,
@@ -35,6 +36,7 @@ public record OpenEditorPayload(
             String defId          = buf.readUtf();
             String defName        = buf.readUtf();
             String startMsg       = buf.readUtf();
+            String countdownMsg   = buf.readUtf();
             String defaultMsg     = buf.readUtf();
             String completionMsg  = buf.readUtf();
             int ox = buf.readVarInt(), oy = buf.readVarInt(), oz = buf.readVarInt();
@@ -52,7 +54,7 @@ public record OpenEditorPayload(
             boolean allowExplosions = buf.readBoolean();
             boolean allowPvp        = buf.readBoolean();
             int deathDropPercent    = buf.readVarInt();
-            return new OpenEditorPayload(defId, defName, startMsg, defaultMsg, completionMsg,
+            return new OpenEditorPayload(defId, defName, startMsg, countdownMsg, defaultMsg, completionMsg,
                 ox, oy, oz, dimId, list,
                 allowBlockEdit, allowExplosions, allowPvp, deathDropPercent);
         }
@@ -62,6 +64,7 @@ public record OpenEditorPayload(
             buf.writeUtf(p.defId());
             buf.writeUtf(p.defName());
             buf.writeUtf(p.defStartMessage()      != null ? p.defStartMessage()      : "");
+            buf.writeUtf(p.defCountdownMessage()  != null ? p.defCountdownMessage()  : "");
             buf.writeUtf(p.defDefaultMessage()    != null ? p.defDefaultMessage()    : "");
             buf.writeUtf(p.defCompletionMessage() != null ? p.defCompletionMessage() : "");
             buf.writeVarInt(p.originX()); buf.writeVarInt(p.originY()); buf.writeVarInt(p.originZ());

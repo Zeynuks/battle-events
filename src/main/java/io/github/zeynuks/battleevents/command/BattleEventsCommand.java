@@ -1,6 +1,7 @@
 package io.github.zeynuks.battleevents.command;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -31,8 +32,13 @@ import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class BattleEventsCommand {
+
+    /** instanceId → server tick at which to execute the delayed start */
+    private static final Map<String, Long> PENDING_STARTS = new ConcurrentHashMap<>();
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(
@@ -66,7 +72,9 @@ public class BattleEventsCommand {
                                 .forEach(i -> builder.suggest(i.instanceId));
                             return builder.buildFuture();
                         })
-                        .executes(BattleEventsCommand::cmdStart)))
+                        .executes(ctx -> cmdStart(ctx, 0))
+                        .then(Commands.argument("delay", IntegerArgumentType.integer(1))
+                            .executes(ctx -> cmdStart(ctx, IntegerArgumentType.getInteger(ctx, "delay"))))))
 
                 .then(Commands.literal("end")
                     .then(Commands.argument("instance_id", StringArgumentType.word())
@@ -134,7 +142,7 @@ public class BattleEventsCommand {
                     .toList();
 
                 ServerPlayNetworking.send(player, new OpenEditorPayload(
-                    id, name, "", "", "",
+                    id, name, "", "", "", "",
                     result.minPos().getX(), result.minPos().getY(), result.minPos().getZ(),
                     sel.dimension().identifier().toString(),
                     containerInfos,
@@ -244,8 +252,10 @@ public class BattleEventsCommand {
         return 1;
     }
 
-    private static int cmdStart(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+    private static int cmdStart(CommandContext<CommandSourceStack> ctx, int delayMinutes)
+            throws CommandSyntaxException {
         String instanceId = StringArgumentType.getString(ctx, "instance_id");
+        MinecraftServer server = ctx.getSource().getServer();
 
         EventInstance inst = Battleevents.EVENT_REGISTRY.getInstance(instanceId).orElse(null);
         if (inst == null) {
@@ -257,8 +267,6 @@ public class BattleEventsCommand {
                 "Instance §e" + instanceId + "§c must be BUILT to start (currently §e" + inst.status.name() + "§c)."));
             return 0;
         }
-
-        // One definition cannot have two ACTIVE instances simultaneously
         boolean alreadyActive = Battleevents.EVENT_REGISTRY.getInstancesForDefinition(inst.defId).stream()
             .anyMatch(i -> i.status == EventStatus.ACTIVE && !i.instanceId.equals(instanceId));
         if (alreadyActive) {
@@ -267,41 +275,84 @@ public class BattleEventsCommand {
             return 0;
         }
 
+        EventDefinition def = Battleevents.EVENT_REGISTRY.getDefinition(inst.defId).orElse(null);
+
+        if (delayMinutes > 0) {
+            // Broadcast countdown message and schedule the actual start
+            PENDING_STARTS.put(instanceId, server.getTickCount() + (long) delayMinutes * 1200);
+            if (def != null && def.countdownMessage != null && !def.countdownMessage.isBlank()) {
+                String timeStr = pluralMinutes(delayMinutes);
+                broadcastMessage(server, inst, def, def.countdownMessage
+                    .replace("%event%", def.name)
+                    .replace("%time%", timeStr));
+            }
+            ctx.getSource().sendSuccess(() -> Component.literal(
+                "§6[BattleEvents] §e'" + (def != null ? def.name : instanceId)
+                + "' §6starts in §e" + delayMinutes + " §6min."), true);
+        } else {
+            executeStart(server, instanceId);
+        }
+        return 1;
+    }
+
+    /** Called by the scheduler (tick) and directly for immediate starts. */
+    public static void executeStart(MinecraftServer server, String instanceId) {
+        EventInstance inst = Battleevents.EVENT_REGISTRY.getInstance(instanceId).orElse(null);
+        if (inst == null || inst.status != EventStatus.BUILT) return;
+
+        boolean alreadyActive = Battleevents.EVENT_REGISTRY.getInstancesForDefinition(inst.defId).stream()
+            .anyMatch(i -> i.status == EventStatus.ACTIVE && !i.instanceId.equals(instanceId));
+        if (alreadyActive) return;
+
         inst.status = EventStatus.ACTIVE;
         Battleevents.EVENT_REGISTRY.saveInstance(inst);
 
-        // Clear container highlights on all clients — highlights are only for setup/BUILT stage
-        MinecraftServer startServer = ctx.getSource().getServer();
         ClearHighlightPayload clearPkt = new ClearHighlightPayload();
-        startServer.getPlayerList().getPlayers().forEach(p -> ServerPlayNetworking.send(p, clearPkt));
+        server.getPlayerList().getPlayers().forEach(p -> ServerPlayNetworking.send(p, clearPkt));
 
         EventDefinition def = Battleevents.EVENT_REGISTRY.getDefinition(inst.defId).orElse(null);
-        String defName = def != null ? def.name : inst.defId;
-
-        ctx.getSource().sendSuccess(() -> Component.literal(
-            "§a[BattleEvents] §e'" + defName + "' §astarted! Barrier removed, loot tracking active."
-        ), true);
-
-        // Broadcast start message if configured
         if (def != null && def.startMessage != null && !def.startMessage.isBlank()) {
-            MinecraftServer server = ctx.getSource().getServer();
-            final EventInstance fInst = inst;
-            String resolved = def.startMessage.replace("%event%", def.name);
-            if (resolved.startsWith("/")) {
-                try {
-                    server.getCommands().performPrefixedCommand(
-                        server.createCommandSourceStack().withSuppressedOutput(), resolved);
-                } catch (Exception e) {
-                    Battleevents.LOGGER.error("[BattleEvents] Failed to execute start command: {}", resolved, e);
-                }
-            } else {
-                Component msg = Component.literal(resolved);
-                server.getPlayerList().getPlayers().stream()
-                    .filter(p -> p.level().dimension().equals(fInst.dimension))
-                    .forEach(p -> p.sendSystemMessage(msg));
-            }
+            broadcastMessage(server, inst, def, def.startMessage.replace("%event%", def.name));
         }
-        return 1;
+    }
+
+    /** Tick hook — called from Battleevents via ServerTickEvents. */
+    public static void tickScheduler(MinecraftServer server) {
+        if (PENDING_STARTS.isEmpty()) return;
+        long now = server.getTickCount();
+        PENDING_STARTS.entrySet().removeIf(e -> {
+            if (e.getValue() <= now) {
+                executeStart(server, e.getKey());
+                return true;
+            }
+            return false;
+        });
+    }
+
+    private static void broadcastMessage(MinecraftServer server, EventInstance inst,
+            EventDefinition def, String resolved) {
+        if (resolved.startsWith("/")) {
+            try {
+                server.getCommands().performPrefixedCommand(
+                    server.createCommandSourceStack().withSuppressedOutput(), resolved);
+            } catch (Exception e) {
+                Battleevents.LOGGER.error("[BattleEvents] Failed to execute command: {}", resolved, e);
+            }
+        } else {
+            Component msg = Component.literal(resolved);
+            server.getPlayerList().getPlayers().stream()
+                .filter(p -> p.level().dimension().equals(inst.dimension))
+                .forEach(p -> p.sendSystemMessage(msg));
+        }
+    }
+
+    private static String pluralMinutes(int n) {
+        int mod10 = n % 10, mod100 = n % 100;
+        String form = (mod100 >= 11 && mod100 <= 19) ? "минут"
+            : mod10 == 1 ? "минуту"
+            : (mod10 >= 2 && mod10 <= 4) ? "минуты"
+            : "минут";
+        return n + " " + form;
     }
 
     private static int cmdEnd(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
@@ -372,6 +423,7 @@ public class BattleEventsCommand {
         ServerPlayNetworking.send(player, new OpenEditorPayload(
             eventId, def.name,
             def.startMessage      != null ? def.startMessage      : "",
+            def.countdownMessage  != null ? def.countdownMessage  : "",
             def.defaultMessage    != null ? def.defaultMessage    : "",
             def.completionMessage != null ? def.completionMessage : "",
             fox, foy, foz, fdimId, containerInfos,
@@ -479,7 +531,7 @@ public class BattleEventsCommand {
                     .toList();
 
                 ServerPlayNetworking.send(player, new OpenEditorPayload(
-                    id, name, "", "", "",
+                    id, name, "", "", "", "",
                     minPos.getX(), minPos.getY(), minPos.getZ(),
                     sel.dimension().identifier().toString(),
                     containerInfos,

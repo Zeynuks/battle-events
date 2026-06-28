@@ -12,6 +12,7 @@ public class EventDefinition {
     public List<ContainerEntry> containers;
 
     public String startMessage;
+    public String countdownMessage;
     public String completionMessage;
 
     // Flags — defaults intentionally conservative

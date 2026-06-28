@@ -26,18 +26,20 @@ public class EventEditorScreen extends Screen {
   private static final int ROW_H = 38;
   // Find button removed — container highlighting is in the Instance editor (I key)
 
-  private static final int P0_NAME_LBL = 22;
-  private static final int P0_NAME_BOX = 32;
+  private static final int P0_NAME_LBL  = 22;
+  private static final int P0_NAME_BOX  = 32;
   private static final int P0_START_LBL = 54;
   private static final int P0_START_BOX = 64;
-  private static final int P0_DEF_LBL = 87;
-  private static final int P0_DEF_BOX = 97;
-  private static final int P0_COMP_LBL = 120;
-  private static final int P0_COMP_BOX = 130;
-  private static final int P0_FLAGS_LBL = 153;
-  private static final int P0_FLAGS_ROW = 163;
-  private static final int P0_DROP_LBL = 187;
-  private static final int P0_DROP_BOX = 197;
+  private static final int P0_COUNT_LBL = 87;
+  private static final int P0_COUNT_BOX = 97;
+  private static final int P0_DEF_LBL   = 120;
+  private static final int P0_DEF_BOX   = 130;
+  private static final int P0_COMP_LBL  = 153;
+  private static final int P0_COMP_BOX  = 163;
+  private static final int P0_FLAGS_LBL = 186;
+  private static final int P0_FLAGS_ROW = 196;
+  private static final int P0_DROP_LBL  = 220;
+  private static final int P0_DROP_BOX  = 230;
 
   private static final int PC_HEADER_Y = 35;
   private static final int PC_START_Y = 50;
@@ -47,6 +49,7 @@ public class EventEditorScreen extends Screen {
 
   private String name;
   private String startMessage;
+  private String countdownMessage;
   private String defaultMessage;
   private String completionMessage;
   private final String[] messages;
@@ -68,8 +71,9 @@ public class EventEditorScreen extends Screen {
     this.data = data;
     this.backPayload = backPayload;
     this.name = data.defName();
-    this.startMessage = data.defStartMessage();
-    this.defaultMessage = data.defDefaultMessage();
+    this.startMessage    = data.defStartMessage();
+    this.countdownMessage = data.defCountdownMessage();
+    this.defaultMessage  = data.defDefaultMessage();
     this.completionMessage = data.defCompletionMessage();
     this.flagAllowBlockEdit = data.defAllowBlockEdit();
     this.flagAllowExplosions = data.defAllowExplosions();
@@ -159,6 +163,18 @@ public class EventEditorScreen extends Screen {
     startBox.setResponder(t -> this.startMessage = t);
     addRenderableWidget(startBox);
     addRenderableWidget(testButton(testX, P0_START_BOX, () -> previewMessage(startMessage, "")));
+
+    addRenderableWidget(new StringWidget(cx - FIELD_HALF_W, P0_COUNT_LBL, FIELD_HALF_W * 2, 10,
+        Component.literal("§7Countdown message §8(shown when §e/bt start <id> <minutes>§8 — %event%, %time%):"),
+        this.font));
+    EditBox countBox = new EditBox(this.font, cx - FIELD_HALF_W, P0_COUNT_BOX, boxW, 20,
+        Component.empty());
+    countBox.setMaxLength(2048);
+    countBox.setValue(countdownMessage != null ? countdownMessage : "");
+    setBoundedHint(countBox, boxW, "§8Broadcast when delay set — %event% %time%");
+    countBox.setResponder(t -> this.countdownMessage = t);
+    addRenderableWidget(countBox);
+    addRenderableWidget(testButton(testX, P0_COUNT_BOX, () -> previewMessage(countdownMessage, "")));
 
     addRenderableWidget(new StringWidget(cx - FIELD_HALF_W, P0_DEF_LBL, FIELD_HALF_W * 2, 10,
         Component.literal("§7Default container message:"), this.font));
@@ -340,9 +356,9 @@ public class EventEditorScreen extends Screen {
     List<Boolean> ignoredList = new java.util.ArrayList<>(ignored.length);
     for (boolean b : ignored) ignoredList.add(b);
     ClientPlayNetworking.send(
-        new SaveEditorPayload(data.defId(), name, startMessage, defaultMessage, completionMessage,
-            List.of(messages), ignoredList, flagAllowBlockEdit, flagAllowExplosions, flagAllowPvp,
-            deathDropPercent, backPayload != null));
+        new SaveEditorPayload(data.defId(), name, startMessage, countdownMessage, defaultMessage,
+            completionMessage, List.of(messages), ignoredList, flagAllowBlockEdit, flagAllowExplosions,
+            flagAllowPvp, deathDropPercent, backPayload != null));
     onClose();
   }
 
